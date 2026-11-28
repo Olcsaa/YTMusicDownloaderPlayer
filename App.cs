@@ -23,6 +23,12 @@ using Ellipse = System.Windows.Shapes.Ellipse;
 
 static class Program
 {
+    static void Log(string s)
+    {
+        try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "crash.log"), DateTime.Now + " " + s + "\n"); }
+        catch { }
+    }
+
     [STAThread]
     static void Main()
     {
@@ -30,33 +36,20 @@ static class Program
         Application app = new Application();
         app.DispatcherUnhandledException += (s, e) =>
         {
+            Log("UI: " + e.Exception);
             MessageBox.Show(e.Exception.Message, "Hiba");
             e.Handled = true;
         };
-        app.DispatcherUnhandledException += (s, e) =>
-{
-    try
-    {
-        File.AppendAllText("crash.log",
-            DateTime.Now + " UI: " + e.Exception + "\n");
-    }
-    catch { }
-    MessageBox.Show(e.Exception.Message, "Hiba");
-    e.Handled = true;
-};
         AppDomain.CurrentDomain.UnhandledException += (s, e) =>
-{
-    Exception ex = e.ExceptionObject as Exception;
-    File.AppendAllText("crash.log",
-    DateTime.Now + " UNHANDLED: " + (ex != null ? ex.ToString() : "?") + "\n");
-};
-
-TaskScheduler.UnobservedTaskException += (s, e) =>
-{
-    File.AppendAllText("crash.log",
-        DateTime.Now + " TASK: " + e.Exception + "\n");
-    e.SetObserved();
-};
+        {
+            Exception ex = e.ExceptionObject as Exception;
+            Log("UNHANDLED: " + (ex != null ? ex.ToString() : "?"));
+        };
+        TaskScheduler.UnobservedTaskException += (s, e) =>
+        {
+            Log("TASK: " + e.Exception);
+            e.SetObserved();
+        };
         UiHost ui = new UiHost();
         app.Run(ui.Build());
     }
@@ -346,6 +339,33 @@ class UiHost
       </Setter>
     </Style>
 
+    <Style x:Key='ChoiceBtn' TargetType='ToggleButton'>
+      <Setter Property='Foreground' Value='{DynamicResource Text}'/>
+      <Setter Property='Padding' Value='20,16'/>
+      <Setter Property='Margin' Value='0,0,0,10'/>
+      <Setter Property='Cursor' Value='Hand'/>
+      <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+      <Setter Property='Template'>
+        <Setter.Value>
+          <ControlTemplate TargetType='ToggleButton'>
+            <Border x:Name='b' CornerRadius='20' Background='{DynamicResource Sub}'
+                    BorderBrush='{DynamicResource CardBorder}' BorderThickness='2' Padding='{TemplateBinding Padding}'>
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property='IsMouseOver' Value='True'>
+                <Setter TargetName='b' Property='Background' Value='{DynamicResource Hover}'/>
+              </Trigger>
+              <Trigger Property='IsChecked' Value='True'>
+                <Setter TargetName='b' Property='Background' Value='{DynamicResource Sel}'/>
+                <Setter TargetName='b' Property='BorderBrush' Value='{DynamicResource Accent}'/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style TargetType='ToggleButton'>
       <Setter Property='Foreground' Value='{DynamicResource Text}'/>
       <Setter Property='Padding' Value='16,9'/>
@@ -531,8 +551,8 @@ class UiHost
           <ColumnDefinition Width='Auto'/>
         </Grid.ColumnDefinitions>
         <Grid Width='52' Height='52'>
-          <Border CornerRadius='13' Background='{DynamicResource Hover}'>
-            <TextBlock Text='♪' FontSize='20' Foreground='{DynamicResource SubText}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+          <Border CornerRadius='13' Background='{DynamicResource Sel}'>
+            <TextBlock Text='♪' FontSize='22' Foreground='{DynamicResource Accent}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
           </Border>
           <Border CornerRadius='13' Background='{Binding Cover}'/>
         </Grid>
@@ -561,8 +581,8 @@ class UiHost
           <ColumnDefinition Width='Auto'/>
         </Grid.ColumnDefinitions>
         <Grid Width='52' Height='52'>
-          <Border CornerRadius='13' Background='{DynamicResource Hover}'>
-            <TextBlock Text='♪' FontSize='20' Foreground='{DynamicResource SubText}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+          <Border CornerRadius='13' Background='{DynamicResource Sel}'>
+            <TextBlock Text='♪' FontSize='22' Foreground='{DynamicResource Accent}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
           </Border>
           <Border CornerRadius='13' Background='{Binding Cover}'/>
           <Border CornerRadius='13' Background='#99000000' Visibility='{Binding NowVis}'>
@@ -593,8 +613,8 @@ class UiHost
           <ColumnDefinition Width='Auto'/>
         </Grid.ColumnDefinitions>
         <Grid Width='52' Height='52'>
-          <Border CornerRadius='13' Background='{DynamicResource Hover}'>
-            <TextBlock Text='♪' FontSize='20' Foreground='{DynamicResource SubText}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+          <Border CornerRadius='13' Background='{DynamicResource Sel}'>
+            <TextBlock Text='♪' FontSize='22' Foreground='{DynamicResource Accent}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
           </Border>
           <Border CornerRadius='13' Background='{Binding Cover}'/>
           <Border CornerRadius='13' Background='#99000000' Visibility='{Binding NowVis}'>
@@ -618,17 +638,18 @@ class UiHost
   </Window.Resources>
 
   <Grid>
+    <Ellipse Width='680' Height='680' HorizontalAlignment='Left' VerticalAlignment='Top'
+             Margin='-240,-280,0,0' Fill='{DynamicResource Orb1}' IsHitTestVisible='False'/>
+    <Ellipse Width='760' Height='760' HorizontalAlignment='Right' VerticalAlignment='Bottom'
+             Margin='0,0,-260,-300' Fill='{DynamicResource Orb2}' IsHitTestVisible='False'/>
+    <Ellipse Width='520' Height='520' HorizontalAlignment='Right' VerticalAlignment='Top'
+             Margin='0,-200,-140,0' Fill='{DynamicResource Orb3}' IsHitTestVisible='False'/>
+
+    <Grid x:Name='mainGrid'>
     <Grid.RowDefinitions>
       <RowDefinition Height='*'/>
       <RowDefinition Height='Auto'/>
     </Grid.RowDefinitions>
-
-    <Ellipse Grid.RowSpan='2' Width='680' Height='680' HorizontalAlignment='Left' VerticalAlignment='Top'
-             Margin='-240,-280,0,0' Fill='{DynamicResource Orb1}' IsHitTestVisible='False'/>
-    <Ellipse Grid.RowSpan='2' Width='760' Height='760' HorizontalAlignment='Right' VerticalAlignment='Bottom'
-             Margin='0,0,-260,-300' Fill='{DynamicResource Orb2}' IsHitTestVisible='False'/>
-    <Ellipse Grid.RowSpan='2' Width='520' Height='520' HorizontalAlignment='Right' VerticalAlignment='Top'
-             Margin='0,-200,-140,0' Fill='{DynamicResource Orb3}' IsHitTestVisible='False'/>
 
     <Grid Grid.Row='0'>
       <Grid.ColumnDefinitions>
@@ -640,7 +661,7 @@ class UiHost
         <DockPanel Margin='14'>
           <Border DockPanel.Dock='Bottom' Background='{DynamicResource Sub}' CornerRadius='18' Padding='16,13' Margin='0,10,0,0'>
             <StackPanel>
-              <TextBlock Text='TÁRHELY' FontSize='10' FontWeight='SemiBold' Foreground='{DynamicResource SubText}'/>
+              <TextBlock x:Name='tbSideTitle' Text='TÁRHELY' FontSize='10' FontWeight='SemiBold' Foreground='{DynamicResource SubText}'/>
               <TextBlock x:Name='tbSideStore' Text='–' FontSize='17' FontWeight='SemiBold' Margin='0,3,0,0'/>
               <TextBlock x:Name='tbSideCount' Text='' FontSize='11' Foreground='{DynamicResource SubText}'/>
               <TextBlock x:Name='tbSideDl' Text='' FontSize='11' Foreground='{DynamicResource Accent}' Margin='0,7,0,0' Visibility='Collapsed'/>
@@ -653,7 +674,7 @@ class UiHost
               </Border>
               <StackPanel Margin='12,0,0,0' VerticalAlignment='Center'>
                 <TextBlock Text='YT Music' FontSize='19' FontWeight='SemiBold'/>
-                <TextBlock Text='Downloader Player' FontSize='11' Foreground='{DynamicResource SubText}'/>
+                <TextBlock x:Name='tbSub' Text='Downloader Player' FontSize='11' Foreground='{DynamicResource SubText}'/>
               </StackPanel>
             </StackPanel>
             <ToggleButton x:Name='navSearch' Style='{StaticResource NavBtn}'>
@@ -789,7 +810,7 @@ class UiHost
               </StackPanel>
               <Grid Grid.Row='1'>
                 <ListBox x:Name='lbListTracks' SelectionMode='Extended' ItemTemplate='{StaticResource TplRem}'/>
-                <TextBlock x:Name='tbListEmpty' Text='A lista üres – a Könyvtárban vagy a Keresésben a ＋ gombbal adhatsz hozzá számokat.'
+                <TextBlock x:Name='tbListEmpty' Text='A lista üres – a Könyvtárban a ＋ gombbal adhatsz hozzá számokat.'
                            Foreground='{DynamicResource SubText}' FontSize='15' TextAlignment='Center' TextWrapping='Wrap'
                            HorizontalAlignment='Center' VerticalAlignment='Center' Width='360' IsHitTestVisible='False'/>
               </Grid>
@@ -851,19 +872,30 @@ class UiHost
                 </StackPanel>
               </Border>
 
+              <Border x:Name='pnlFolders' Background='{DynamicResource Sub}' CornerRadius='20' Padding='20' Margin='0,0,0,12'>
+                <StackPanel>
+                  <TextBlock Text='Zenemappák' FontSize='16' FontWeight='SemiBold' Margin='0,0,0,4'/>
+                  <TextBlock Text='A könyvtár ezekből a mappákból (és az almappáikból) épül, és azonnal frissül, ha változik bennük valami.' Foreground='{DynamicResource SubText}' FontSize='12' TextWrapping='Wrap' Margin='0,0,0,10'/>
+                  <StackPanel x:Name='spFolders'/>
+                  <Button x:Name='btnAddFolder' Content='➕  Mappa hozzáadása' Style='{StaticResource AccentBtn}' HorizontalAlignment='Left' Margin='0,8,0,0'/>
+                </StackPanel>
+              </Border>
+
               <Border Background='{DynamicResource Sub}' CornerRadius='20' Padding='20' Margin='0,0,0,12'>
                 <StackPanel>
-                  <TextBlock Text='Lejátszás és letöltés' FontSize='16' FontWeight='SemiBold' Margin='0,0,0,10'/>
+                  <TextBlock x:Name='tbPlayTitle' Text='Lejátszás és letöltés' FontSize='16' FontWeight='SemiBold' Margin='0,0,0,10'/>
                   <TextBlock Text='Indításkor folytassa ott, ahol abbahagytam' Foreground='{DynamicResource SubText}' Margin='0,0,0,4'/>
                   <StackPanel Orientation='Horizontal'>
                     <ToggleButton x:Name='btnResume' Content='Bekapcsolva' Margin='0,4,8,4'/>
                   </StackPanel>
-                  <TextBlock Text='Letöltési formátum' Foreground='{DynamicResource SubText}' Margin='0,12,0,4'/>
-                  <StackPanel Orientation='Horizontal'>
-                    <ToggleButton x:Name='btnFmtAudio' Content='🎵  Csak hang (m4a, kicsi)' Margin='0,4,8,4'/>
-                    <ToggleButton x:Name='btnFmtCompat' Content='🎞  Kompatibilis (mp4, nagyobb)'/>
+                  <StackPanel x:Name='pnlFormat'>
+                    <TextBlock Text='Letöltési formátum' Foreground='{DynamicResource SubText}' Margin='0,12,0,4'/>
+                    <StackPanel Orientation='Horizontal'>
+                      <ToggleButton x:Name='btnFmtAudio' Content='🎵  Csak hang (m4a, kicsi)' Margin='0,4,8,4'/>
+                      <ToggleButton x:Name='btnFmtCompat' Content='🎞  Kompatibilis (mp4, nagyobb)'/>
+                    </StackPanel>
+                    <TextBlock Text='Ha egy szám nem játszható le, próbáld a Kompatibilis formátumot.' Foreground='{DynamicResource SubText}' FontSize='12' Margin='0,2,0,0'/>
                   </StackPanel>
-                  <TextBlock Text='Ha egy szám nem játszható le, próbáld a Kompatibilis formátumot.' Foreground='{DynamicResource SubText}' FontSize='12' Margin='0,2,0,0'/>
                 </StackPanel>
               </Border>
 
@@ -877,9 +909,11 @@ class UiHost
               <Border Background='{DynamicResource Sub}' CornerRadius='20' Padding='20'>
                 <StackPanel>
                   <TextBlock Text='Karbantartás' FontSize='16' FontWeight='SemiBold' Margin='0,0,0,8'/>
+                  <TextBlock x:Name='tbModeInfo' FontWeight='SemiBold' Margin='0,0,0,4'/>
                   <TextBlock x:Name='tbPaths' TextWrapping='Wrap' Foreground='{DynamicResource SubText}' FontSize='12' Margin='0,0,0,8'/>
                   <WrapPanel>
-                    <Button x:Name='btnClearCache' Content='🧹  Gyorsítótár törlése' Margin='0,4,8,4'/>
+                    <Button x:Name='btnRedo' Content='🔄  Beállítás újrakezdése' Style='{StaticResource AccentBtn}' Margin='0,4,8,4'/>
+                    <Button x:Name='btnClearCache' Content='🧹  Gyorsítótár törlése'/>
                     <Button x:Name='btnUpdYt' Content='⟳  yt-dlp frissítése'/>
                     <Button x:Name='btnOpenFolder2' Content='📁  Zenék mappája'/>
                     <Button x:Name='btnOpenData' Content='🗂  Adatmappa'/>
@@ -905,8 +939,8 @@ class UiHost
             <ColumnDefinition Width='*'/>
           </Grid.ColumnDefinitions>
           <Grid Width='72' Height='72'>
-            <Border CornerRadius='18' Background='{DynamicResource Hover}'>
-              <TextBlock Text='♪' FontSize='28' Foreground='{DynamicResource SubText}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+            <Border CornerRadius='18' Background='{DynamicResource Sel}'>
+              <TextBlock Text='♪' FontSize='30' Foreground='{DynamicResource Accent}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
             </Border>
             <Border x:Name='bdCover' CornerRadius='18'/>
           </Grid>
@@ -943,8 +977,9 @@ class UiHost
         </StackPanel>
       </Grid>
     </Border>
+    </Grid>
 
-    <Grid x:Name='ovl' Grid.RowSpan='2' Background='#B0000000' Visibility='Collapsed' Panel.ZIndex='50'>
+    <Grid x:Name='ovl' Background='#B0000000' Visibility='Collapsed' Panel.ZIndex='50'>
       <Border Style='{StaticResource GlassCard}' Background='{DynamicResource OvlCard}' Width='420'
               VerticalAlignment='Center' HorizontalAlignment='Center' Padding='24'>
         <StackPanel>
@@ -956,6 +991,150 @@ class UiHost
             <Button x:Name='btnOvlOk' Content='OK' Style='{StaticResource AccentBtn}'/>
           </StackPanel>
         </StackPanel>
+      </Border>
+    </Grid>
+
+    <Grid x:Name='ovSetup' Visibility='Collapsed' Panel.ZIndex='100'>
+      <Border Style='{StaticResource GlassCard}' Background='{DynamicResource OvlCard}' Width='680' MaxHeight='640'
+              VerticalAlignment='Center' HorizontalAlignment='Center' Padding='36,30'>
+        <DockPanel>
+          <StackPanel DockPanel.Dock='Bottom' Margin='0,22,0,0'>
+            <StackPanel x:Name='spDots' Orientation='Horizontal' HorizontalAlignment='Center' Margin='0,0,0,16'/>
+            <Grid>
+              <Button x:Name='btnSetCancel' Content='Mégse' HorizontalAlignment='Left' Margin='0'/>
+              <StackPanel Orientation='Horizontal' HorizontalAlignment='Right'>
+                <Button x:Name='btnSetBack' Content='←  Vissza'/>
+                <Button x:Name='btnSetNext' Content='Tovább  →' Style='{StaticResource AccentBtn}'/>
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+          <ScrollViewer VerticalScrollBarVisibility='Auto'>
+            <Grid>
+              <StackPanel x:Name='st0' HorizontalAlignment='Center' Margin='0,14'>
+                <Border Width='88' Height='88' CornerRadius='30' Background='{DynamicResource AccentGrad}' HorizontalAlignment='Center'>
+                  <TextBlock Text='♪' FontSize='48' FontWeight='Bold' Foreground='{DynamicResource OnAccent}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+                </Border>
+                <TextBlock Text='Youtube Music Downloader Player' FontSize='27' FontWeight='SemiBold' TextAlignment='Center' TextWrapping='Wrap' Margin='0,24,0,8'/>
+                <TextBlock Text='Néhány gyors kérdés, és használatra kész. Mindent bármikor megváltoztathatsz a Beállításokban.' Foreground='{DynamicResource SubText}' FontSize='14' TextAlignment='Center' TextWrapping='Wrap' Width='460'/>
+              </StackPanel>
+
+              <StackPanel x:Name='st1' Visibility='Collapsed'>
+                <TextBlock Text='Hogyan szeretnéd használni?' FontSize='24' FontWeight='SemiBold'/>
+                <TextBlock Text='Válaszd ki a módot. A Beállításokban később átválthatsz.' Foreground='{DynamicResource SubText}' Margin='0,4,0,18'/>
+                <ToggleButton x:Name='mdPlayer' Style='{StaticResource ChoiceBtn}'>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width='64'/>
+                      <ColumnDefinition Width='*'/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text='🎧' FontSize='34' VerticalAlignment='Center'/>
+                    <StackPanel Grid.Column='1' VerticalAlignment='Center'>
+                      <TextBlock Text='Zenelejátszó' FontSize='17' FontWeight='SemiBold'/>
+                      <TextBlock Text='A gépeden lévő zenéket játssza le. Kiválasztasz egy vagy több mappát. Nincs internet, nincs letöltés.' TextWrapping='Wrap' Foreground='{DynamicResource SubText}' Margin='0,3,0,0'/>
+                    </StackPanel>
+                  </Grid>
+                </ToggleButton>
+                <ToggleButton x:Name='mdDl' Style='{StaticResource ChoiceBtn}'>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width='64'/>
+                      <ColumnDefinition Width='*'/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text='⬇' FontSize='34' VerticalAlignment='Center'/>
+                    <StackPanel Grid.Column='1' VerticalAlignment='Center'>
+                      <TextBlock Text='Letöltő és lejátszó' FontSize='17' FontWeight='SemiBold'/>
+                      <TextBlock Text='Keress rá bármire a YouTube Musicon, hallgasd meg az első 20 mp-et, majd töltsd le a program mappájába.' TextWrapping='Wrap' Foreground='{DynamicResource SubText}' Margin='0,3,0,0'/>
+                    </StackPanel>
+                  </Grid>
+                </ToggleButton>
+                <TextBlock x:Name='tbSetModeWarn' Foreground='#FF6B81' Margin='4,0,0,0'/>
+              </StackPanel>
+
+              <StackPanel x:Name='st2' Visibility='Collapsed'>
+                <TextBlock Text='Hol vannak a zenéid?' FontSize='24' FontWeight='SemiBold'/>
+                <TextBlock Text='Adj hozzá egy vagy több mappát. Az almappákat is beolvassa, és figyeli a változásokat.' Foreground='{DynamicResource SubText}' TextWrapping='Wrap' Margin='0,4,0,18'/>
+                <StackPanel x:Name='spSetFolders'/>
+                <Button x:Name='btnSetAddFolder' Content='➕  Mappa hozzáadása' Style='{StaticResource AccentBtn}' HorizontalAlignment='Left' Margin='0,10,0,0'/>
+                <TextBlock x:Name='tbSetFolderWarn' Foreground='#FF6B81' Margin='4,4,0,0'/>
+              </StackPanel>
+
+              <StackPanel x:Name='st3' Visibility='Collapsed'>
+                <TextBlock Text='Letöltési formátum' FontSize='24' FontWeight='SemiBold'/>
+                <TextBlock Text='Ezt később a Beállításokban is átállíthatod.' Foreground='{DynamicResource SubText}' Margin='0,4,0,18'/>
+                <ToggleButton x:Name='sBtnAudio' Style='{StaticResource ChoiceBtn}'>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width='64'/>
+                      <ColumnDefinition Width='*'/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text='🎵' FontSize='34' VerticalAlignment='Center'/>
+                    <StackPanel Grid.Column='1' VerticalAlignment='Center'>
+                      <TextBlock Text='Csak hang (m4a)' FontSize='17' FontWeight='SemiBold'/>
+                      <TextBlock Text='Kicsi fájlok, jó hangminőség. Ajánlott.' TextWrapping='Wrap' Foreground='{DynamicResource SubText}' Margin='0,3,0,0'/>
+                    </StackPanel>
+                  </Grid>
+                </ToggleButton>
+                <ToggleButton x:Name='sBtnCompat' Style='{StaticResource ChoiceBtn}'>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width='64'/>
+                      <ColumnDefinition Width='*'/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text='🎞' FontSize='34' VerticalAlignment='Center'/>
+                    <StackPanel Grid.Column='1' VerticalAlignment='Center'>
+                      <TextBlock Text='Kompatibilis (mp4)' FontSize='17' FontWeight='SemiBold'/>
+                      <TextBlock Text='Nagyobb fájlok, de szinte biztosan lejátszható. Akkor válaszd, ha az m4a nem szól.' TextWrapping='Wrap' Foreground='{DynamicResource SubText}' Margin='0,3,0,0'/>
+                    </StackPanel>
+                  </Grid>
+                </ToggleButton>
+              </StackPanel>
+
+              <StackPanel x:Name='st4' Visibility='Collapsed'>
+                <TextBlock Text='Megjelenés' FontSize='24' FontWeight='SemiBold'/>
+                <TextBlock Text='A változás azonnal látszik.' Foreground='{DynamicResource SubText}' Margin='0,4,0,16'/>
+                <StackPanel Orientation='Horizontal'>
+                  <ToggleButton x:Name='sBtnDark' Content='🌙  Sötét mód' Margin='0,4,8,4'/>
+                  <ToggleButton x:Name='sBtnLight' Content='☀  Világos mód'/>
+                </StackPanel>
+                <TextBlock Text='Kiemelő szín' Foreground='{DynamicResource SubText}' Margin='0,14,0,8'/>
+                <StackPanel Orientation='Horizontal'>
+                  <Border x:Name='sacc0' Width='34' Height='34' CornerRadius='17' Margin='0,0,12,0' Cursor='Hand'/>
+                  <Border x:Name='sacc1' Width='34' Height='34' CornerRadius='17' Margin='0,0,12,0' Cursor='Hand'/>
+                  <Border x:Name='sacc2' Width='34' Height='34' CornerRadius='17' Margin='0,0,12,0' Cursor='Hand'/>
+                  <Border x:Name='sacc3' Width='34' Height='34' CornerRadius='17' Margin='0,0,12,0' Cursor='Hand'/>
+                  <Border x:Name='sacc4' Width='34' Height='34' CornerRadius='17' Margin='0,0,12,0' Cursor='Hand'/>
+                  <Border x:Name='sacc5' Width='34' Height='34' CornerRadius='17' Margin='0,0,12,0' Cursor='Hand'/>
+                </StackPanel>
+                <Border Background='{DynamicResource Sub}' CornerRadius='20' Padding='16' Margin='0,20,0,0'>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width='Auto'/>
+                      <ColumnDefinition Width='*'/>
+                      <ColumnDefinition Width='Auto'/>
+                    </Grid.ColumnDefinitions>
+                    <Border Width='56' Height='56' CornerRadius='14' Background='{DynamicResource Sel}'>
+                      <TextBlock Text='♪' FontSize='24' Foreground='{DynamicResource Accent}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+                    </Border>
+                    <StackPanel Grid.Column='1' Margin='14,0' VerticalAlignment='Center'>
+                      <TextBlock Text='Példa szám' FontWeight='SemiBold' FontSize='14'/>
+                      <TextBlock Text='Példa előadó' Foreground='{DynamicResource SubText}' FontSize='12'/>
+                      <Slider Minimum='0' Maximum='1' Value='0.4' IsHitTestVisible='False' Margin='0,6,0,0'/>
+                    </StackPanel>
+                    <Border Grid.Column='2' Width='48' Height='48' CornerRadius='24' Background='{DynamicResource AccentGrad}'>
+                      <TextBlock Text='&#xE768;' FontFamily='Segoe MDL2 Assets' FontSize='18' Foreground='{DynamicResource OnAccent}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+                    </Border>
+                  </Grid>
+                </Border>
+              </StackPanel>
+
+              <StackPanel x:Name='st5' Visibility='Collapsed' HorizontalAlignment='Center' Margin='0,14'>
+                <TextBlock Text='🎉' FontSize='60' HorizontalAlignment='Center'/>
+                <TextBlock Text='Minden kész!' FontSize='27' FontWeight='SemiBold' HorizontalAlignment='Center' Margin='0,10,0,8'/>
+                <TextBlock x:Name='tbSetSummary' Foreground='{DynamicResource SubText}' FontSize='14' TextAlignment='Center' TextWrapping='Wrap' Width='460'/>
+              </StackPanel>
+            </Grid>
+          </ScrollViewer>
+        </DockPanel>
       </Border>
     </Grid>
   </Grid>
@@ -971,7 +1150,8 @@ class UiHost
     static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     struct MARGINS { public int l, r, t, b; }
 
-    static readonly string[] Exts = { ".m4a", ".mp3", ".mp4", ".wav", ".wma", ".aac" };
+    static readonly string[] Exts = { ".m4a", ".mp3", ".mp4", ".wav", ".wma", ".aac", ".flac", ".ogg" };
+    static readonly string[] TempExts = { ".part", ".ytdl", ".tmp", ".temp", ".jpg", ".jpeg", ".png", ".webp" };
     static readonly string[] AccDark = { "#8AB4FF", "#FF7AB6", "#5FE3A1", "#FFB65C", "#B58CFF", "#4FD8E8" };
     static readonly string[] AccLight = { "#3D6BFF", "#E0408F", "#13A36B", "#E5820B", "#8A4DFF", "#0FA3B8" };
     static readonly string[] SortNames = { "Név", "Előadó", "Legújabb", "Méret" };
@@ -981,31 +1161,38 @@ class UiHost
     Window win;
     IntPtr hwnd;
     string baseDir, musicDir, dataDir, cacheDir, thumbDir, ytdlp, exePath;
-    string settingsFile, listsFile, metaFile, sessionFile, histFile;
+    string settingsFile, listsFile, metaFile, sessionFile, histFile, durFile;
     MediaPlayer mp = new MediaPlayer();
-    DispatcherTimer timer;
+    DispatcherTimer timer, fsTimer;
     Random rnd = new Random();
 
     TextBox tbQuery, tbFilter, tbOvlInput;
     ListBox lbResults, lbLib, lbLists, lbListTracks, lbQueue, lbPick;
     Button btnPlay, btnRepeat, btnSort, btnSleep, btnMute, btnNowFav, btnOvlOk;
+    Button btnClearCache, btnUpdYt, btnOpenFolder2;
+    Button btnSetBack, btnSetNext, btnSetCancel, btnSetAddFolder;
     ToggleButton btnShuffle, btnDark, btnLight, btnFmtAudio, btnFmtCompat, btnResume;
+    ToggleButton mdPlayer, mdDl, sBtnAudio, sBtnCompat, sBtnDark, sBtnLight;
     ToggleButton[] nav = new ToggleButton[5];
     Border[] acc = new Border[6];
+    Border[] sacc = new Border[6];
     Border[] pg = new Border[5];
+    StackPanel[] st = new StackPanel[6];
     Slider sdSeek, sdVol;
     TextBlock tbNow, tbNowArtist, tbStatus, tbPos, tbDur, tbPaths, tbLibStats, tbLibEmpty;
     TextBlock tbListName, tbListStats, tbListEmpty, tbQueueStats, tbQueueEmpty, tbSelInfo;
-    TextBlock tbSideStore, tbSideCount, tbSideDl, tbOvlTitle;
-    Border bdCover;
-    Grid ovl;
-    StackPanel spEmpty, spHistory, spStore;
+    TextBlock tbSideStore, tbSideCount, tbSideDl, tbOvlTitle, tbSideTitle, tbSub;
+    TextBlock tbSetModeWarn, tbSetFolderWarn, tbSetSummary, tbPlayTitle, tbModeInfo;
+    Border bdCover, pnlFolders;
+    Grid ovl, ovSetup, mainGrid;
+    StackPanel spEmpty, spHistory, spStore, spDots, spSetFolders, spFolders, pnlFormat;
     WrapPanel wpHist;
 
     List<string> play = new List<string>();
     List<string> orig = new List<string>();
     int pos = -1;
     bool shuffle, previewMode, isPlaying, updating, seeking, dark = true, glass, compat, resume = true, muted, metaFilled;
+    bool playerMode, setupDone, setupRedo, modeChosen;
     int repeat = 0, accent = 0, sortMode = 0, page = 0, searchGen = 0, previewGen = 0, sleepIdx = 0, saveTick = 0, ovlMode = 0;
     double vol = 0.8, resumeSeek = 0;
     DateTime sleepAt = DateTime.MinValue;
@@ -1014,6 +1201,7 @@ class UiHost
     List<PlayList> lists = new List<PlayList>();
     PlayList activePl, favList;
     Dictionary<string, string[]> meta = new Dictionary<string, string[]>();
+    Dictionary<string, double> durs = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
     Process enrichProc;
     List<Process> running = new List<Process>();
     Queue<Song> dlQueue = new Queue<Song>();
@@ -1025,9 +1213,26 @@ class UiHost
     Action<PlayList> pickCb;
     Action<string> textCb;
 
+    List<string> folders = new List<string>();
+    List<string> libPaths = new List<string>();
+    List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
+    int setupIdx;
+    List<int> setupSteps = new List<int>();
+    bool sDark, sCompat, sPlayer;
+    int sAccent;
+    List<string> sFolders = new List<string>();
+
     T G<T>(string name) { return (T)win.FindName(name); }
     void UI(Action a) { win.Dispatcher.BeginInvoke(a); }
     void SetStatus(string s) { tbStatus.Text = s; }
+
+    static bool SameP(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+    static bool InPl(PlayList pl, string p) { return pl != null && pl.Files.Any(f => SameP(f, p)); }
+    static void RemFrom(PlayList pl, string p) { if (pl != null) pl.Files.RemoveAll(f => SameP(f, p)); }
+    string FullP(string x)
+    {
+        try { return Path.IsPathRooted(x) ? x : Path.Combine(musicDir, x); } catch { return x; }
+    }
 
     public Window Build()
     {
@@ -1042,14 +1247,9 @@ class UiHost
         metaFile = Path.Combine(dataDir, "meta.txt");
         sessionFile = Path.Combine(dataDir, "session.txt");
         histFile = Path.Combine(dataDir, "history.txt");
+        durFile = Path.Combine(dataDir, "durs.txt");
         try { exePath = System.Reflection.Assembly.GetExecutingAssembly().Location; } catch { exePath = ""; }
-        try
-        {
-            Directory.CreateDirectory(dataDir); Directory.CreateDirectory(musicDir);
-            Directory.CreateDirectory(cacheDir); Directory.CreateDirectory(thumbDir);
-            foreach (string f in Directory.GetFiles(cacheDir)) { try { File.Delete(f); } catch { } }
-        }
-        catch { }
+        try { Directory.CreateDirectory(dataDir); } catch { }
 
         win = (Window)XamlReader.Parse(Xaml);
 
@@ -1061,13 +1261,19 @@ class UiHost
         btnSort = G<Button>("btnSort"); btnSleep = G<Button>("btnSleep");
         btnMute = G<Button>("btnMute"); btnNowFav = G<Button>("btnNowFav");
         btnOvlOk = G<Button>("btnOvlOk");
+        btnClearCache = G<Button>("btnClearCache"); btnUpdYt = G<Button>("btnUpdYt"); btnOpenFolder2 = G<Button>("btnOpenFolder2");
+        btnSetBack = G<Button>("btnSetBack"); btnSetNext = G<Button>("btnSetNext");
+        btnSetCancel = G<Button>("btnSetCancel"); btnSetAddFolder = G<Button>("btnSetAddFolder");
         btnShuffle = G<ToggleButton>("btnShuffle");
         btnDark = G<ToggleButton>("btnDark"); btnLight = G<ToggleButton>("btnLight");
         btnFmtAudio = G<ToggleButton>("btnFmtAudio"); btnFmtCompat = G<ToggleButton>("btnFmtCompat");
         btnResume = G<ToggleButton>("btnResume");
+        mdPlayer = G<ToggleButton>("mdPlayer"); mdDl = G<ToggleButton>("mdDl");
+        sBtnAudio = G<ToggleButton>("sBtnAudio"); sBtnCompat = G<ToggleButton>("sBtnCompat");
+        sBtnDark = G<ToggleButton>("sBtnDark"); sBtnLight = G<ToggleButton>("sBtnLight");
         nav[0] = G<ToggleButton>("navSearch"); nav[1] = G<ToggleButton>("navLib");
         nav[2] = G<ToggleButton>("navLists"); nav[3] = G<ToggleButton>("navQueue"); nav[4] = G<ToggleButton>("navSet");
-        for (int i = 0; i < 6; i++) acc[i] = G<Border>("acc" + i);
+        for (int i = 0; i < 6; i++) { acc[i] = G<Border>("acc" + i); sacc[i] = G<Border>("sacc" + i); st[i] = G<StackPanel>("st" + i); }
         pg[0] = G<Border>("pgSearch"); pg[1] = G<Border>("pgLib"); pg[2] = G<Border>("pgLists");
         pg[3] = G<Border>("pgQueue"); pg[4] = G<Border>("pgSet");
         sdSeek = G<Slider>("sdSeek"); sdVol = G<Slider>("sdVol");
@@ -1078,10 +1284,15 @@ class UiHost
         tbQueueStats = G<TextBlock>("tbQueueStats"); tbQueueEmpty = G<TextBlock>("tbQueueEmpty");
         tbSelInfo = G<TextBlock>("tbSelInfo");
         tbSideStore = G<TextBlock>("tbSideStore"); tbSideCount = G<TextBlock>("tbSideCount"); tbSideDl = G<TextBlock>("tbSideDl");
+        tbSideTitle = G<TextBlock>("tbSideTitle"); tbSub = G<TextBlock>("tbSub");
         tbOvlTitle = G<TextBlock>("tbOvlTitle");
-        bdCover = G<Border>("bdCover");
-        ovl = G<Grid>("ovl");
+        tbSetModeWarn = G<TextBlock>("tbSetModeWarn"); tbSetFolderWarn = G<TextBlock>("tbSetFolderWarn");
+        tbSetSummary = G<TextBlock>("tbSetSummary"); tbPlayTitle = G<TextBlock>("tbPlayTitle"); tbModeInfo = G<TextBlock>("tbModeInfo");
+        bdCover = G<Border>("bdCover"); pnlFolders = G<Border>("pnlFolders");
+        ovl = G<Grid>("ovl"); ovSetup = G<Grid>("ovSetup"); mainGrid = G<Grid>("mainGrid");
         spEmpty = G<StackPanel>("spEmpty"); spHistory = G<StackPanel>("spHistory"); spStore = G<StackPanel>("spStore");
+        spDots = G<StackPanel>("spDots"); spSetFolders = G<StackPanel>("spSetFolders");
+        spFolders = G<StackPanel>("spFolders"); pnlFormat = G<StackPanel>("pnlFormat");
         wpHist = G<WrapPanel>("wpHist");
 
         lbResults.ItemTemplate = (DataTemplate)win.FindResource("TplSearch");
@@ -1091,15 +1302,25 @@ class UiHost
         LoadLists();
         LoadMeta();
         LoadHistory();
+        LoadDurs();
         sdVol.Value = vol;
         ApplyVolume();
         btnShuffle.IsChecked = shuffle;
-        tbPaths.Text = "Zenék: " + musicDir + "\nAdatok: " + dataDir;
         ApplyTheme();
         UpdateRepeatButton();
         UpdateSleepButton();
         btnSort.Content = "⇅  " + SortNames[sortMode];
         ApplyWindowBounds();
+
+        fsTimer = new DispatcherTimer();
+        fsTimer.Interval = TimeSpan.FromMilliseconds(700);
+        fsTimer.Tick += (s, e) =>
+        {
+            fsTimer.Stop();
+            RefreshLibrary(true);
+            if (page == 2) RefreshListTracks();
+            UpdateStorage();
+        };
 
         win.SourceInitialized += (s, e) =>
         {
@@ -1117,8 +1338,10 @@ class UiHost
         };
         win.Closing += (s, e) =>
         {
-            SaveSettings(); SaveLists(); SaveMeta(); SaveSession();
+            if (ovSetup.Visibility == Visibility.Visible && setupRedo) RestoreSnap();
+            SaveSettings(); SaveLists(); SaveMeta(); SaveSession(); SaveDurs();
             try { UnregisterHotKey(hwnd, 9001); UnregisterHotKey(hwnd, 9002); UnregisterHotKey(hwnd, 9003); } catch { }
+            foreach (FileSystemWatcher w in watchers) { try { w.Dispose(); } catch { } }
             KillAll();
             mp.Close();
         };
@@ -1131,6 +1354,7 @@ class UiHost
 
         win.PreviewKeyDown += (s, e) =>
         {
+            if (ovSetup.Visibility == Visibility.Visible) return;
             if (ovl.Visibility == Visibility.Visible)
             {
                 if (e.Key == Key.Escape) { HideOvl(); e.Handled = true; }
@@ -1143,7 +1367,12 @@ class UiHost
             else if (ctrl && e.Key == Key.Left) { Prev(); e.Handled = true; }
             else if (ctrl && e.Key == Key.Up) { sdVol.Value = Math.Min(1, sdVol.Value + 0.05); e.Handled = true; }
             else if (ctrl && e.Key == Key.Down) { sdVol.Value = Math.Max(0, sdVol.Value - 0.05); e.Handled = true; }
-            else if (ctrl && e.Key == Key.F) { ShowPage(0); tbQuery.Focus(); tbQuery.SelectAll(); e.Handled = true; }
+            else if (ctrl && e.Key == Key.F)
+            {
+                if (!playerMode) { ShowPage(0); tbQuery.Focus(); tbQuery.SelectAll(); }
+                else { ShowPage(1); tbFilter.Focus(); tbFilter.SelectAll(); }
+                e.Handled = true;
+            }
         };
 
         for (int i = 0; i < 5; i++)
@@ -1152,6 +1381,32 @@ class UiHost
             nav[i].Click += (s, e) => ShowPage(idx);
         }
 
+        // --- setup képernyő ---
+        mdPlayer.Click += (s, e) => { playerMode = true; modeChosen = true; tbSetModeWarn.Text = ""; UpdateToggles(); ShowDots(); };
+        mdDl.Click += (s, e) => { playerMode = false; modeChosen = true; tbSetModeWarn.Text = ""; UpdateToggles(); ShowDots(); };
+        sBtnAudio.Click += (s, e) => { compat = false; UpdateToggles(); };
+        sBtnCompat.Click += (s, e) => { compat = true; UpdateToggles(); };
+        sBtnDark.Click += (s, e) => { dark = true; ApplyTheme(); };
+        sBtnLight.Click += (s, e) => { dark = false; ApplyTheme(); };
+        for (int i = 0; i < 6; i++)
+        {
+            int idx = i;
+            sacc[i].MouseLeftButtonUp += (s, e) => { accent = idx; ApplyTheme(); };
+        }
+        btnSetAddFolder.Click += (s, e) => AddFolderDialog();
+        btnSetBack.Click += (s, e) => { if (setupIdx > 0) { setupIdx--; ShowStep(); } };
+        btnSetNext.Click += (s, e) => SetupNext();
+        btnSetCancel.Click += (s, e) =>
+        {
+            RestoreSnap();
+            ApplyTheme();
+            ovSetup.Visibility = Visibility.Collapsed;
+            mainGrid.Visibility = Visibility.Visible;
+        };
+        G<Button>("btnRedo").Click += (s, e) => ShowSetup(true);
+        G<Button>("btnAddFolder").Click += (s, e) => AddFolderDialog();
+
+        // --- keresés ---
         G<Button>("btnSearch").Click += (s, e) => DoSearch();
         tbQuery.KeyDown += (s, e) => { if (e.Key == Key.Enter) DoSearch(); };
         lbResults.MouseDoubleClick += (s, e) => { DoPreview(lbResults.SelectedItem as Song); };
@@ -1182,16 +1437,17 @@ class UiHost
         };
         G<Button>("btnClearHist").Click += (s, e) => { history.Clear(); SaveHistory(); RefreshHistory(); };
 
-        G<Button>("btnRefresh").Click += (s, e) => RefreshLibrary();
-        G<Button>("btnOpenFolder").Click += (s, e) => OpenPath(musicDir);
-        G<Button>("btnOpenFolder2").Click += (s, e) => OpenPath(musicDir);
+        // --- könyvtár ---
+        G<Button>("btnRefresh").Click += (s, e) => RefreshLibrary(true);
+        G<Button>("btnOpenFolder").Click += (s, e) => OpenMusicFolder();
+        btnOpenFolder2.Click += (s, e) => OpenMusicFolder();
         G<Button>("btnOpenData").Click += (s, e) => OpenPath(dataDir);
-        tbFilter.TextChanged += (s, e) => RefreshLibrary();
+        tbFilter.TextChanged += (s, e) => RefreshLibrary(false);
         btnSort.Click += (s, e) =>
         {
             sortMode = (sortMode + 1) % SortNames.Length;
             btnSort.Content = "⇅  " + SortNames[sortMode];
-            RefreshLibrary();
+            RefreshLibrary(false);
         };
         G<Button>("btnLibPlay").Click += (s, e) => LibPlay();
         lbLib.MouseDoubleClick += (s, e) => { if (lbLib.SelectedIndex >= 0) PlayQueue(LibFiles(), lbLib.SelectedIndex); };
@@ -1212,6 +1468,7 @@ class UiHost
             else if (tag == "add") ShowPick("Hozzáadás listához", pl => AddFilesToList(pl, new List<string> { it.Path }));
         });
 
+        // --- listák ---
         G<Button>("btnNewList").Click += (s, e) =>
             ShowPrompt("Új lejátszási lista", "", "Létrehozás", name =>
             {
@@ -1242,12 +1499,13 @@ class UiHost
             else if (tag == "rem")
             {
                 if (activePl == null) return;
-                activePl.Files.Remove(it.FileName);
+                RemFrom(activePl, it.Path);
                 SaveLists(); RefreshLists();
                 SyncFav();
             }
         });
 
+        // --- sor ---
         lbQueue.MouseDoubleClick += (s, e) => { if (lbQueue.SelectedIndex >= 0) PlayPos(lbQueue.SelectedIndex); };
         HookRows(lbQueue, (tag, o) =>
         {
@@ -1269,6 +1527,7 @@ class UiHost
             });
         };
 
+        // --- beállítások ---
         btnDark.Click += (s, e) => { dark = true; ApplyTheme(); SaveSettings(); };
         btnLight.Click += (s, e) => { dark = false; ApplyTheme(); SaveSettings(); };
         btnFmtAudio.Click += (s, e) => { compat = false; UpdateToggles(); SaveSettings(); };
@@ -1279,14 +1538,15 @@ class UiHost
             int idx = i;
             acc[i].MouseLeftButtonUp += (s, e) => { accent = idx; ApplyTheme(); SaveSettings(); };
         }
-        G<Button>("btnUpdYt").Click += (s, e) => UpdateYtDlp();
-        G<Button>("btnClearCache").Click += (s, e) =>
+        btnUpdYt.Click += (s, e) => UpdateYtDlp();
+        btnClearCache.Click += (s, e) =>
         {
             try { foreach (string f in Directory.GetFiles(cacheDir)) { try { File.Delete(f); } catch { } } } catch { }
             SetStatus("Gyorsítótár törölve.");
             UpdateStorage();
         };
 
+        // --- lejátszó ---
         btnPlay.Click += (s, e) => TogglePlay();
         G<Button>("btnNext").Click += (s, e) => Next(false);
         G<Button>("btnPrev").Click += (s, e) => Prev();
@@ -1322,6 +1582,12 @@ class UiHost
         {
             if (resumeSeek > 1) mp.Position = TimeSpan.FromSeconds(resumeSeek);
             resumeSeek = 0;
+            try
+            {
+                if (!previewMode && curFile != null && mp.NaturalDuration.HasTimeSpan)
+                    RecordDur(curFile, mp.NaturalDuration.TimeSpan.TotalSeconds);
+            }
+            catch { }
         };
         mp.MediaEnded += (s, e) =>
         {
@@ -1334,7 +1600,7 @@ class UiHost
             string m = (e.ErrorException != null) ? e.ErrorException.Message : "ismeretlen hiba";
             isPlaying = false;
             UpdatePlayButton();
-            SetStatus("Nem játszható le (" + m + "). Próbáld a Beállításokban a Kompatibilis formátumot.");
+            SetStatus("Nem játszható le (" + m + ")." + (playerMode ? "" : " Próbáld a Beállításokban a Kompatibilis formátumot."));
         };
 
         ovl.MouseLeftButtonDown += (s, e) => { if (e.OriginalSource == ovl) HideOvl(); };
@@ -1356,24 +1622,315 @@ class UiHost
         timer.Tick += (s, e) => Tick();
         timer.Start();
 
-        RefreshLibrary();
-        RefreshLists();
+        ApplyMode();
         RefreshHistory();
         UpdateRepeatButton();
         win.Loaded += (s, e) =>
-{
-    win.Dispatcher.BeginInvoke(new Action(() =>
-    {
-        RestoreSession();
-        RefreshQueue();
-        UpdateNowFav();
-    }), DispatcherPriority.Background);
-};
+        {
+            win.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (setupDone)
+                {
+                    RestoreSession();
+                    RefreshQueue();
+                    UpdateNowFav();
+                }
+            }), DispatcherPriority.Background);
+        };
         ShowPage(page);
-        //FillMissingMeta();
+        if (!setupDone) ShowSetup(false);
         return win;
     }
 
+    // =====================================================================
+    // mód
+    void EnsureDirs()
+    {
+        try
+        {
+            Directory.CreateDirectory(musicDir); Directory.CreateDirectory(cacheDir); Directory.CreateDirectory(thumbDir);
+            foreach (string f in Directory.GetFiles(cacheDir)) { try { File.Delete(f); } catch { } }
+        }
+        catch { }
+    }
+
+    void ApplyMode()
+    {
+        if (!playerMode) EnsureDirs();
+        Visibility dl = playerMode ? Visibility.Collapsed : Visibility.Visible;
+        Visibility pl = playerMode ? Visibility.Visible : Visibility.Collapsed;
+        nav[0].Visibility = dl;
+        pnlFormat.Visibility = dl;
+        btnClearCache.Visibility = dl;
+        btnUpdYt.Visibility = dl;
+        btnOpenFolder2.Visibility = dl;
+        pnlFolders.Visibility = pl;
+        tbSub.Text = playerMode ? "Music Player" : "Downloader Player";
+        tbSideTitle.Text = playerMode ? "KÖNYVTÁR" : "TÁRHELY";
+        tbPlayTitle.Text = playerMode ? "Lejátszás" : "Lejátszás és letöltés";
+        tbModeInfo.Text = playerMode ? "Mód: 🎧 Zenelejátszó" : "Mód: ⬇ Letöltő és lejátszó";
+        tbPaths.Text = playerMode
+            ? "Adatok (listák, beállítások): " + dataDir
+            : "Zenék: " + musicDir + "\nAdatok: " + dataDir;
+        tbListEmpty.Text = playerMode
+            ? "A lista üres – a Könyvtárban a ＋ gombbal adhatsz hozzá számokat."
+            : "A lista üres – a Könyvtárban vagy a Keresésben a ＋ gombbal adhatsz hozzá számokat.";
+        if (playerMode && page == 0) page = 1;
+        FillFolderList(spFolders);
+        SetupWatchers();
+        RefreshLibrary(true);
+        RefreshLists();
+        UpdateStorage();
+        UpdateToggles();
+    }
+
+    List<string> LibDirs()
+    {
+        List<string> l = new List<string>();
+        if (playerMode) { foreach (string f in folders) if (Directory.Exists(f)) l.Add(f); }
+        else if (Directory.Exists(musicDir)) l.Add(musicDir);
+        return l;
+    }
+
+    static bool IsAudio(string f)
+    {
+        return Array.IndexOf(Exts, Path.GetExtension(f).ToLower()) >= 0;
+    }
+
+    List<string> ScanAudio()
+    {
+        List<string> res = new List<string>();
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string d in LibDirs()) Walk(d, playerMode, res, seen, 0);
+        return res;
+    }
+
+    void Walk(string dir, bool deep, List<string> res, HashSet<string> seen, int depth)
+    {
+        try
+        {
+            foreach (string f in Directory.GetFiles(dir))
+                if (IsAudio(f) && seen.Add(f)) res.Add(f);
+        }
+        catch { }
+        if (!deep || depth > 12) return;
+        try
+        {
+            foreach (string d in Directory.GetDirectories(dir)) Walk(d, deep, res, seen, depth + 1);
+        }
+        catch { }
+    }
+
+    void SetupWatchers()
+    {
+        foreach (FileSystemWatcher w in watchers) { try { w.EnableRaisingEvents = false; w.Dispose(); } catch { } }
+        watchers.Clear();
+        foreach (string d in LibDirs())
+        {
+            try
+            {
+                FileSystemWatcher w = new FileSystemWatcher(d);
+                w.IncludeSubdirectories = playerMode;
+                w.NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName;
+                FileSystemEventHandler h = (s, e) => FsEvent(e.FullPath);
+                w.Created += h;
+                w.Deleted += h;
+                w.Renamed += (s, e) => FsEvent(e.FullPath);
+                w.EnableRaisingEvents = true;
+                watchers.Add(w);
+            }
+            catch { }
+        }
+    }
+
+    void FsEvent(string path)
+    {
+        string ext = Path.GetExtension(path).ToLower();
+        if (ext != "" && Array.IndexOf(TempExts, ext) >= 0) return;
+        win.Dispatcher.BeginInvoke(new Action(() => { fsTimer.Stop(); fsTimer.Start(); }));
+    }
+
+    // =====================================================================
+    // setup
+    void ShowSetup(bool redo)
+    {
+        setupRedo = redo;
+        sDark = dark; sAccent = accent; sCompat = compat; sPlayer = playerMode;
+        sFolders = new List<string>(folders);
+        modeChosen = redo;
+        setupIdx = 0;
+        tbSetModeWarn.Text = ""; tbSetFolderWarn.Text = "";
+        btnSetCancel.Visibility = redo ? Visibility.Visible : Visibility.Collapsed;
+        mainGrid.Visibility = Visibility.Collapsed;
+        ovSetup.Visibility = Visibility.Visible;
+        ShowStep();
+    }
+
+    void RestoreSnap()
+    {
+        dark = sDark; accent = sAccent; compat = sCompat; playerMode = sPlayer;
+        folders = new List<string>(sFolders);
+    }
+
+    List<int> StepsFor()
+    {
+        return playerMode ? new List<int> { 0, 1, 2, 4, 5 } : new List<int> { 0, 1, 3, 4, 5 };
+    }
+
+    void ShowStep()
+    {
+        setupSteps = StepsFor();
+        if (setupIdx >= setupSteps.Count) setupIdx = setupSteps.Count - 1;
+        int s = setupSteps[setupIdx];
+        for (int i = 0; i < 6; i++) st[i].Visibility = i == s ? Visibility.Visible : Visibility.Collapsed;
+        btnSetBack.Visibility = setupIdx > 0 ? Visibility.Visible : Visibility.Hidden;
+        bool last = setupIdx == setupSteps.Count - 1;
+        btnSetNext.Content = last ? "Indulás  🚀" : (setupIdx == 0 ? "Kezdjük  →" : "Tovább  →");
+        if (s == 2) { tbSetFolderWarn.Text = ""; FillFolderList(spSetFolders); }
+        if (s == 5) tbSetSummary.Text = Summary();
+        ShowDots();
+        UpdateToggles();
+    }
+
+    void ShowDots()
+    {
+        spDots.Children.Clear();
+        List<int> steps = StepsFor();
+        for (int i = 0; i < steps.Count; i++)
+        {
+            bool active = i == setupIdx;
+            Border b = new Border();
+            b.Width = active ? 24 : 8;
+            b.Height = 8;
+            b.CornerRadius = new CornerRadius(4);
+            b.Margin = new Thickness(3, 0, 3, 0);
+            b.SetResourceReference(Border.BackgroundProperty, active ? "Accent" : "SubText");
+            b.Opacity = active ? 1 : 0.35;
+            spDots.Children.Add(b);
+        }
+    }
+
+    string Summary()
+    {
+        StringBuilder sb = new StringBuilder();
+        sb.AppendLine("Mód: " + (playerMode ? "🎧 Zenelejátszó" : "⬇ Letöltő és lejátszó"));
+        if (playerMode) sb.AppendLine("Zenemappák: " + folders.Count + " db");
+        else sb.AppendLine("Formátum: " + (compat ? "Kompatibilis (mp4)" : "Csak hang (m4a)"));
+        sb.AppendLine("Téma: " + (dark ? "sötét" : "világos"));
+        sb.Append("Mindent módosíthatsz a Beállításokban.");
+        return sb.ToString();
+    }
+
+    void SetupNext()
+    {
+        int s = setupSteps[setupIdx];
+        if (s == 1 && !modeChosen) { tbSetModeWarn.Text = "Válassz egy módot a folytatáshoz."; return; }
+        if (s == 2)
+        {
+            folders = folders.Where(f => Directory.Exists(f)).ToList();
+            if (folders.Count == 0) { tbSetFolderWarn.Text = "Adj hozzá legalább egy létező mappát."; FillFolderList(spSetFolders); return; }
+        }
+        if (setupIdx == setupSteps.Count - 1) { FinishSetup(); return; }
+        setupIdx++;
+        ShowStep();
+    }
+
+    void FinishSetup()
+    {
+        setupDone = true;
+        ovSetup.Visibility = Visibility.Collapsed;
+        mainGrid.Visibility = Visibility.Visible;
+        if (!setupRedo) page = playerMode ? 1 : 0;
+        ApplyMode();
+        SaveSettings();
+        ShowPage(page);
+    }
+
+    // =====================================================================
+    // mappák
+    void AddFolderDialog()
+    {
+        try
+        {
+            using (System.Windows.Forms.FolderBrowserDialog d = new System.Windows.Forms.FolderBrowserDialog())
+            {
+                d.Description = "Válaszd ki a zenéket tartalmazó mappát";
+                if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) AddFolder(d.SelectedPath);
+            }
+        }
+        catch (Exception ex) { SetStatus("Mappaválasztás hiba: " + ex.Message); }
+    }
+
+    void AddFolder(string path)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) return;
+            string root = Path.GetPathRoot(path);
+            if (!SameP(path, root)) path = path.TrimEnd('\\', '/');
+            if (folders.Any(f => SameP(f, path))) return;
+            folders.Add(path);
+            tbSetFolderWarn.Text = "";
+            FoldersChanged();
+        }
+        catch { }
+    }
+
+    void FoldersChanged()
+    {
+        FillFolderList(spFolders);
+        FillFolderList(spSetFolders);
+        if (ovSetup.Visibility != Visibility.Visible)
+        {
+            SaveSettings();
+            SetupWatchers();
+            RefreshLibrary(true);
+            UpdateStorage();
+        }
+    }
+
+    void FillFolderList(StackPanel host)
+    {
+        host.Children.Clear();
+        if (folders.Count == 0)
+        {
+            TextBlock t = new TextBlock();
+            t.Text = "Még nincs mappa hozzáadva.";
+            t.SetResourceReference(TextBlock.ForegroundProperty, "SubText");
+            host.Children.Add(t);
+            return;
+        }
+        foreach (string f in folders.ToList())
+        {
+            string path = f;
+            Border b = new Border();
+            b.CornerRadius = new CornerRadius(14);
+            b.Padding = new Thickness(14, 6, 6, 6);
+            b.Margin = new Thickness(0, 0, 0, 6);
+            b.SetResourceReference(Border.BackgroundProperty, "Hover");
+            Grid g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            TextBlock t = new TextBlock();
+            t.Text = "📁  " + path + (Directory.Exists(path) ? "" : "   (nem található)");
+            t.VerticalAlignment = VerticalAlignment.Center;
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+            t.ToolTip = path;
+            g.Children.Add(t);
+            Button x = new Button();
+            x.Style = (Style)win.FindResource("IconBtn");
+            x.Content = "\uE711";
+            x.ToolTip = "Eltávolítás";
+            x.Click += (s, e) => { folders.RemoveAll(q => SameP(q, path)); FoldersChanged(); };
+            Grid.SetColumn(x, 1);
+            g.Children.Add(x);
+            b.Child = g;
+            host.Children.Add(b);
+        }
+    }
+
+    // =====================================================================
+    // téma / üveg
     static Color C(string hex) { return (Color)ColorConverter.ConvertFromString(hex); }
     static SolidColorBrush B(string hex) { return new SolidColorBrush(C(hex)); }
 
@@ -1469,9 +2026,12 @@ class UiHost
         }
         for (int i = 0; i < 6; i++)
         {
-            acc[i].Background = B(dark ? AccDark[i] : AccLight[i]);
-            acc[i].BorderBrush = dark ? (Brush)Brushes.White : B("#14161C");
-            acc[i].BorderThickness = new Thickness(i == accent ? 3 : 0);
+            foreach (Border bd in new Border[] { acc[i], sacc[i] })
+            {
+                bd.Background = B(dark ? AccDark[i] : AccLight[i]);
+                bd.BorderBrush = dark ? (Brush)Brushes.White : B("#14161C");
+                bd.BorderThickness = new Thickness(i == accent ? 3 : 0);
+            }
         }
         UpdateToggles();
     }
@@ -1479,13 +2039,18 @@ class UiHost
     void UpdateToggles()
     {
         btnDark.IsChecked = dark; btnLight.IsChecked = !dark;
+        sBtnDark.IsChecked = dark; sBtnLight.IsChecked = !dark;
         btnFmtAudio.IsChecked = !compat; btnFmtCompat.IsChecked = compat;
+        sBtnAudio.IsChecked = !compat; sBtnCompat.IsChecked = compat;
+        mdPlayer.IsChecked = modeChosen && playerMode;
+        mdDl.IsChecked = modeChosen && !playerMode;
         btnResume.IsChecked = resume;
         btnResume.Content = resume ? "✅  Bekapcsolva" : "⛔  Kikapcsolva";
     }
 
     void ShowPage(int i)
     {
+        if (playerMode && i == 0) i = 1;
         page = i;
         for (int k = 0; k < 5; k++)
         {
@@ -1528,6 +2093,8 @@ class UiHost
         return IntPtr.Zero;
     }
 
+    // =====================================================================
+    // képek
     static Brush UrlBrush(string url)
     {
         BitmapImage b = new BitmapImage();
@@ -1569,13 +2136,14 @@ class UiHost
             Brush b = FileBrush(tf);
             if (b != null) return b;
         }
+        if (playerMode) return null;
         EnsureThumb(id);
         return UrlBrush(ThumbUrl(id));
     }
 
     void EnsureThumb(string id)
     {
-        if (thumbTried.Contains(id)) return;
+        if (playerMode || thumbTried.Contains(id)) return;
         thumbTried.Add(id);
         string tf = Path.Combine(thumbDir, id + ".jpg");
         if (File.Exists(tf)) return;
@@ -1590,6 +2158,8 @@ class UiHost
         });
     }
 
+    // =====================================================================
+    // mentések
     static double D(string v, double def)
     {
         double r;
@@ -1632,6 +2202,16 @@ class UiHost
         if (kv.TryGetValue("sort", out v)) { int r = I(v, 0); if (r >= 0 && r < SortNames.Length) sortMode = r; }
         if (kv.TryGetValue("page", out v)) { int r = I(v, 0); if (r >= 0 && r < 5) page = r; }
         if (kv.TryGetValue("win", out v)) winSetting = v;
+        if (kv.TryGetValue("mode", out v)) playerMode = v == "player";
+        if (kv.TryGetValue("folders", out v)) folders = v.Split('|').Where(x => x.Trim() != "").ToList();
+        if (kv.TryGetValue("setup", out v)) setupDone = v == "1";
+        else if (kv.Count > 0 || File.Exists(listsFile))
+        {
+            // v1-es felhasználó: nincs setup, marad letöltő módban
+            setupDone = true;
+            playerMode = false;
+        }
+        modeChosen = setupDone;
     }
 
     void SaveSettings()
@@ -1643,6 +2223,9 @@ class UiHost
             string w = string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4}",
                 rb.Left, rb.Top, rb.Width, rb.Height, win.WindowState == WindowState.Maximized ? 1 : 0);
             StringBuilder sb = new StringBuilder();
+            sb.AppendLine("setup=" + (setupDone ? "1" : "0"));
+            sb.AppendLine("mode=" + (playerMode ? "player" : "dl"));
+            sb.AppendLine("folders=" + string.Join("|", folders.ToArray()));
             sb.AppendLine("theme=" + (dark ? "dark" : "light"));
             sb.AppendLine("volume=" + vol.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("compat=" + (compat ? "1" : "0"));
@@ -1670,7 +2253,7 @@ class UiHost
                 {
                     if (l.Length == 0) continue;
                     if (l[0] == '#') { cur = new PlayList(l.Substring(1)); lists.Add(cur); }
-                    else if (cur != null) cur.Files.Add(l);
+                    else if (cur != null) cur.Files.Add(FullP(l));
                 }
             }
         }
@@ -1724,6 +2307,47 @@ class UiHost
         catch { }
     }
 
+    void LoadDurs()
+    {
+        durs.Clear();
+        try
+        {
+            if (!File.Exists(durFile)) return;
+            foreach (string l in File.ReadAllLines(durFile, Encoding.UTF8))
+            {
+                int i = l.LastIndexOf('\t');
+                if (i > 0) durs[l.Substring(0, i)] = D(l.Substring(i + 1), 0);
+            }
+        }
+        catch { }
+    }
+
+    void SaveDurs()
+    {
+        try
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (KeyValuePair<string, double> kv in durs)
+                sb.AppendLine(kv.Key + "\t" + kv.Value.ToString("0.0", CultureInfo.InvariantCulture));
+            File.WriteAllText(durFile, sb.ToString(), Encoding.UTF8);
+        }
+        catch { }
+    }
+
+    void RecordDur(string path, double secs)
+    {
+        if (secs <= 0) return;
+        double old;
+        if (durs.TryGetValue(path, out old) && Math.Abs(old - secs) < 1) return;
+        durs[path] = secs;
+        foreach (ListBox lb in new ListBox[] { lbLib, lbListTracks, lbQueue })
+            foreach (object o in lb.Items)
+            {
+                LibItem it = o as LibItem;
+                if (it != null && SameP(it.Path, path)) { it.DurSec = secs; it.Dur = Fmt(secs); }
+            }
+    }
+
     void LoadHistory()
     {
         history.Clear();
@@ -1765,108 +2389,112 @@ class UiHost
     {
         try
         {
+            if (!setupDone) return;
             if (previewMode) return;
             if (play.Count == 0) { if (File.Exists(sessionFile)) File.Delete(sessionFile); return; }
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("cur=" + (curFile != null ? Path.GetFileName(curFile) : ""));
+            sb.AppendLine("cur=" + (curFile != null ? curFile : ""));
             sb.AppendLine("sec=" + mp.Position.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture));
             sb.AppendLine("playing=" + (isPlaying ? "1" : "0"));
-            foreach (string f in play) sb.AppendLine("q=" + Path.GetFileName(f));
-            if (shuffle) foreach (string f in orig) sb.AppendLine("o=" + Path.GetFileName(f));
+            foreach (string f in play) sb.AppendLine("q=" + f);
+            if (shuffle) foreach (string f in orig) sb.AppendLine("o=" + f);
             File.WriteAllText(sessionFile, sb.ToString(), Encoding.UTF8);
         }
         catch { }
     }
 
     void RestoreSession()
-{
-    if (!resume || !File.Exists(sessionFile)) return;
-    try
     {
-        List<string> q = new List<string>(), o = new List<string>();
-        string cur = "";
-        double sec = 0;
-        bool playing = false;
-        foreach (string l in File.ReadAllLines(sessionFile, Encoding.UTF8))
-        {
-            int i = l.IndexOf('=');
-            if (i < 0) continue;
-            string k = l.Substring(0, i), v = l.Substring(i + 1);
-            if (k == "q") q.Add(v);
-            else if (k == "o") o.Add(v);
-            else if (k == "cur") cur = v;
-            else if (k == "sec") sec = D(v, 0);
-            else if (k == "playing") playing = v == "1";
-        }
-
-        Func<string, bool> valid = p =>
-        {
-            try { return File.Exists(p) && new FileInfo(p).Length > 1024; }
-            catch { return false; }
-        };
-
-        play = q.Select(x => Path.Combine(musicDir, x)).Where(valid).ToList();
-        if (play.Count == 0)
-        {
-            try { File.Delete(sessionFile); } catch { }
-            return;
-        }
-        orig = o.Count > 0 ? o.Select(x => Path.Combine(musicDir, x)).Where(valid).ToList() : new List<string>(play);
-        if (orig.Count != play.Count) orig = new List<string>(play);
-
-        string curPath = cur != "" ? Path.Combine(musicDir, cur) : null;
-        int ci = curPath != null ? play.FindIndex(x => string.Equals(x, curPath, StringComparison.OrdinalIgnoreCase)) : -1;
-        if (ci < 0) { ci = 0; sec = 0; playing = false; }
-        pos = ci;
-
-        string f = play[pos];
-        curFile = f;
-        previewMode = false;
-        resumeSeek = sec;
-
+        if (!resume || !File.Exists(sessionFile)) return;
         try
         {
-            mp.Open(new Uri(f));
+            List<string> q = new List<string>(), o = new List<string>();
+            string cur = "";
+            double sec = 0;
+            bool playing = false;
+            foreach (string l in File.ReadAllLines(sessionFile, Encoding.UTF8))
+            {
+                int i = l.IndexOf('=');
+                if (i < 0) continue;
+                string k = l.Substring(0, i), v = l.Substring(i + 1);
+                if (k == "q") q.Add(v);
+                else if (k == "o") o.Add(v);
+                else if (k == "cur") cur = v;
+                else if (k == "sec") sec = D(v, 0);
+                else if (k == "playing") playing = v == "1";
+            }
+
+            Func<string, bool> valid = p =>
+            {
+                try { return File.Exists(p) && new FileInfo(p).Length > 1024; }
+                catch { return false; }
+            };
+
+            play = q.Select(x => FullP(x)).Where(valid).ToList();
+            if (play.Count == 0)
+            {
+                try { File.Delete(sessionFile); } catch { }
+                return;
+            }
+            orig = o.Count > 0 ? o.Select(x => FullP(x)).Where(valid).ToList() : new List<string>(play);
+            if (orig.Count != play.Count) orig = new List<string>(play);
+
+            string curPath = cur != "" ? FullP(cur) : null;
+            int ci = curPath != null ? play.FindIndex(x => string.Equals(x, curPath, StringComparison.OrdinalIgnoreCase)) : -1;
+            if (ci < 0) { ci = 0; sec = 0; playing = false; }
+            pos = ci;
+
+            string f = play[pos];
+            curFile = f;
+            previewMode = false;
+            resumeSeek = sec;
+
+            try
+            {
+                mp.Open(new Uri(f));
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Session hiba (Open): " + ex.Message);
+                resumeSeek = 0;
+                return;
+            }
+
+            if (playing)
+            {
+                win.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        if (mp.NaturalDuration.HasTimeSpan || mp.NaturalVideoWidth > 0)
+                        {
+                            mp.Play();
+                            isPlaying = true;
+                            UpdatePlayButton();
+                        }
+                    }
+                    catch { }
+                }), DispatcherPriority.Background);
+            }
+            else isPlaying = false;
+
+            LibItem it = MakeLib(f, true);
+            SetNow(it.Title, it.Artist, it.Cover);
+            SetStatus(playing ? "Folytatás onnan, ahol abbahagytad." : "Utolsó szám betöltve.");
+            UpdatePlayButton();
         }
         catch (Exception ex)
         {
-            SetStatus("Session hiba (Open): " + ex.Message);
-            resumeSeek = 0;
-            return;
+            SetStatus("Session visszaállítás hiba: " + ex.Message);
+            try { File.Delete(sessionFile); } catch { }
         }
-
-        if (playing)
-        {
-            win.Dispatcher.BeginInvoke(new Action(() =>
-            {
-                try
-                {
-                    if (mp.NaturalDuration.HasTimeSpan || mp.NaturalVideoWidth > 0)
-                    {
-                        mp.Play();
-                        isPlaying = true;
-                        UpdatePlayButton();
-                    }
-                }
-                catch { }
-            }), DispatcherPriority.Background);
-        }
-        else isPlaying = false;
-
-        LibItem it = MakeLib(f, true);
-        SetNow(it.Title, it.Artist, it.Cover);
-        SetStatus(playing ? "Folytatás onnan, ahol abbahagytad." : "Utolsó szám betöltve.");
-        UpdatePlayButton();
     }
-    catch (Exception ex)
-    {
-        SetStatus("Session visszaállítás hiba: " + ex.Message);
-        try { File.Delete(sessionFile); } catch { }
-    }
-}
 
+    // =====================================================================
+    // yt-dlp (csak letöltő módban)
     async Task<bool> EnsureYtDlp()
     {
+        if (playerMode) return false;
         if (File.Exists(ytdlp)) return true;
         SetStatus("yt-dlp letöltése (egyszeri, kb. 18 MB)...");
         try
@@ -1992,6 +2620,7 @@ class UiHost
 
     async void DoSearch()
     {
+        if (playerMode) return;
         string q = tbQuery.Text.Trim();
         if (q == "") return;
         AddHistory(q);
@@ -2056,7 +2685,7 @@ class UiHost
         try
         {
             foreach (string f in Directory.GetFiles(dir, pattern))
-                if (Array.IndexOf(Exts, Path.GetExtension(f).ToLower()) >= 0) return f;
+                if (IsAudio(f)) return f;
         }
         catch { }
         return null;
@@ -2117,6 +2746,7 @@ class UiHost
 
     void EnqueueDownload(Song s, PlayList addTo)
     {
+        if (playerMode) return;
         string existing = FindFile(musicDir, "*[" + s.Id + "]*");
         if (existing != null)
         {
@@ -2163,7 +2793,7 @@ class UiHost
         dlCurrent = null;
         dlBusy = false;
         UpdateDlInfo();
-        RefreshLibrary();
+        RefreshLibrary(true);
         UpdateStorage();
     }
 
@@ -2219,7 +2849,7 @@ class UiHost
 
     async void FillMissingMeta()
     {
-        if (metaFilled || !File.Exists(ytdlp)) return;
+        if (playerMode || metaFilled || !File.Exists(ytdlp)) return;
         List<string> ids = new List<string>();
         try
         {
@@ -2275,56 +2905,69 @@ class UiHost
         if (any) SaveMeta();
     }
 
+    // =====================================================================
+    // könyvtár
     LibItem MakeLib(string path, bool withCover)
     {
         LibItem it = new LibItem();
         it.Path = path;
-        it.FileName = Path.GetFileName(path);
-        string name = Path.GetFileNameWithoutExtension(path);
+        it.FileName = System.IO.Path.GetFileName(path);
+        string name = System.IO.Path.GetFileNameWithoutExtension(path);
         Match m = Regex.Match(name, @"\[([\w-]{11})\]$");
         it.Id = m.Success ? m.Groups[1].Value : "";
         it.Title = Regex.Replace(name, @"\s*\[[\w-]{11}\]$", "");
         it.Artist = "";
         it.Dur = "";
         it.SizeText = "";
-        string[] md;
-        if (it.Id != "" && meta.TryGetValue(it.Id, out md))
+        string[] md = null;
+        bool hasMeta = it.Id != "" && meta.TryGetValue(it.Id, out md);
+        if (playerMode && !hasMeta)
+        {
+            int di = it.Title.IndexOf(" - ");
+            if (di > 0 && di < it.Title.Length - 3)
+            {
+                string a = it.Title.Substring(0, di).Trim();
+                if (a != "" && !Regex.IsMatch(a, @"^\d+$"))
+                {
+                    it.Artist = a;
+                    it.Title = it.Title.Substring(di + 3).Trim();
+                }
+            }
+        }
+        if (hasMeta)
         {
             it.Artist = md[0];
             if (md[1] != "") it.Title = md[1];
             double ds = D(md[2], 0);
             if (ds > 0) { it.DurSec = ds; it.Dur = Fmt(ds); }
         }
+        double dd;
+        if (it.DurSec <= 0 && durs.TryGetValue(path, out dd) && dd > 0) { it.DurSec = dd; it.Dur = Fmt(dd); }
         try
         {
             FileInfo fi = new FileInfo(path);
             if (fi.Exists) { it.Size = fi.Length; it.Created = fi.LastWriteTime; it.SizeText = Bytes(fi.Length); }
         }
         catch { }
-        it.Fav = favList != null && favList.Files.Contains(it.FileName);
+        it.Fav = InPl(favList, path);
         it.Now = !previewMode && curFile != null && string.Equals(curFile, path, StringComparison.OrdinalIgnoreCase);
         if (withCover) it.Cover = CoverFor(it.Id);
         return it;
     }
 
-    void RefreshLibrary()
+    void RefreshLibrary(bool rescan)
     {
+        if (rescan) libPaths = ScanAudio();
         lbLib.Items.Clear();
         List<LibItem> all = new List<LibItem>();
         string flt = tbFilter.Text.Trim().ToLower();
-        int total = 0;
-        try
+        int total = libPaths.Count;
+        foreach (string f in libPaths)
         {
-            foreach (string f in Directory.GetFiles(musicDir))
-            {
-                if (Array.IndexOf(Exts, Path.GetExtension(f).ToLower()) < 0) continue;
-                total++;
-                LibItem it = MakeLib(f, false);
-                if (flt != "" && (it.Title + " " + it.Artist).ToLower().IndexOf(flt) < 0) continue;
-                all.Add(it);
-            }
+            LibItem it = MakeLib(f, false);
+            if (flt != "" && (it.Title + " " + it.Artist).ToLower().IndexOf(flt) < 0) continue;
+            all.Add(it);
         }
-        catch { }
         IEnumerable<LibItem> sorted;
         if (sortMode == 1) sorted = all.OrderBy(i => i.Artist, StringComparer.CurrentCultureIgnoreCase).ThenBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase);
         else if (sortMode == 2) sorted = all.OrderByDescending(i => i.Created);
@@ -2340,9 +2983,16 @@ class UiHost
             dsum += it.DurSec;
         }
         tbLibStats.Text = lbLib.Items.Count + " szám · " + Bytes(size) + (dsum > 0 ? " · " + Hm(dsum) : "");
-        tbLibEmpty.Text = total == 0
-            ? "A könyvtár üres.\nTölts le számokat a Keresés oldalon, vagy húzz ide hangfájlokat."
-            : "Nincs a szűrőnek megfelelő szám.";
+        if (total == 0)
+        {
+            if (playerMode)
+                tbLibEmpty.Text = folders.Count == 0
+                    ? "Még nincs zenemappa.\nAdj hozzá egyet a Beállításokban."
+                    : "A kiválasztott mappákban nem található zene.";
+            else
+                tbLibEmpty.Text = "A könyvtár üres.\nTölts le számokat a Keresés oldalon, vagy húzz ide hangfájlokat.";
+        }
+        else tbLibEmpty.Text = "Nincs a szűrőnek megfelelő szám.";
         tbLibEmpty.Visibility = lbLib.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         tbSideCount.Text = total + " szám a könyvtárban";
     }
@@ -2375,15 +3025,39 @@ class UiHost
         try { Process.Start("explorer.exe", "\"" + p + "\""); } catch { }
     }
 
+    void OpenMusicFolder()
+    {
+        if (!playerMode) { OpenPath(musicDir); return; }
+        if (folders.Count > 0) OpenPath(folders[0]);
+        else ShowPage(4);
+    }
+
     void ImportFiles(string[] files)
     {
-        if (files == null) return;
+        if (files == null || ovSetup.Visibility == Visibility.Visible) return;
+        if (playerMode)
+        {
+            List<string> toPlay = new List<string>();
+            int added = 0;
+            foreach (string f in files)
+            {
+                try
+                {
+                    if (Directory.Exists(f)) { int before = folders.Count; AddFolder(f); if (folders.Count > before) added++; }
+                    else if (File.Exists(f) && IsAudio(f)) toPlay.Add(f);
+                }
+                catch { }
+            }
+            if (toPlay.Count > 0) { PlayQueue(toPlay, 0); SetStatus(toPlay.Count + " fájl lejátszása."); }
+            else if (added > 0) SetStatus(added + " mappa hozzáadva a könyvtárhoz.");
+            return;
+        }
         int n = 0;
         foreach (string f in files)
         {
             try
             {
-                if (Array.IndexOf(Exts, Path.GetExtension(f).ToLower()) < 0) continue;
+                if (!File.Exists(f) || !IsAudio(f)) continue;
                 string dest = Path.Combine(musicDir, Path.GetFileName(f));
                 if (File.Exists(dest)) continue;
                 File.Copy(f, dest);
@@ -2391,7 +3065,7 @@ class UiHost
             }
             catch { }
         }
-        RefreshLibrary();
+        RefreshLibrary(true);
         UpdateStorage();
         SetStatus(n + " fájl importálva a könyvtárba.");
     }
@@ -2400,7 +3074,10 @@ class UiHost
     {
         List<LibItem> sel = lbLib.SelectedItems.Cast<LibItem>().ToList();
         if (sel.Count == 0) { SetStatus("Jelölj ki egy vagy több számot."); return; }
-        if (MessageBox.Show(win, "Biztosan törlöd a kijelölt " + sel.Count + " számot a lemezről?", "Törlés", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        string msg = playerMode
+            ? "Biztosan VÉGLEGESEN törlöd a kijelölt " + sel.Count + " fájlt a lemezről?"
+            : "Biztosan törlöd a kijelölt " + sel.Count + " számot a lemezről?";
+        if (MessageBox.Show(win, msg, "Törlés", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         foreach (LibItem it in sel)
         {
             if (curFile != null && string.Equals(curFile, it.Path, StringComparison.OrdinalIgnoreCase))
@@ -2410,18 +3087,19 @@ class UiHost
                 UpdatePlayButton();
             }
             try { File.Delete(it.Path); } catch (Exception ex) { SetStatus(ex.Message); }
-            if (it.Id != "")
+            if (it.Id != "" && !playerMode)
             {
                 meta.Remove(it.Id);
                 try { File.Delete(Path.Combine(thumbDir, it.Id + ".jpg")); } catch { }
             }
-            foreach (PlayList pl in lists) pl.Files.Remove(it.FileName);
-            play.Remove(it.Path);
-            orig.Remove(it.Path);
+            durs.Remove(it.Path);
+            foreach (PlayList pl in lists) RemFrom(pl, it.Path);
+            play.RemoveAll(x => SameP(x, it.Path));
+            orig.RemoveAll(x => SameP(x, it.Path));
         }
-        pos = curFile != null ? play.IndexOf(curFile) : Math.Min(pos, play.Count - 1);
+        pos = curFile != null ? play.FindIndex(x => SameP(x, curFile)) : Math.Min(pos, play.Count - 1);
         SaveLists(); SaveMeta();
-        RefreshLibrary();
+        RefreshLibrary(true);
         RefreshLists();
         RefreshQueue();
         UpdateNowFav();
@@ -2439,10 +3117,11 @@ class UiHost
         }));
     }
 
+    // =====================================================================
+    // kedvencek / listák
     void ToggleFav(string path)
     {
-        string fn = Path.GetFileName(path);
-        if (favList.Files.Contains(fn)) favList.Files.Remove(fn); else favList.Files.Add(fn);
+        if (InPl(favList, path)) RemFrom(favList, path); else favList.Files.Add(path);
         SaveLists();
         SyncFav();
         RefreshLists();
@@ -2454,7 +3133,7 @@ class UiHost
             foreach (object o in lb.Items)
             {
                 LibItem it = o as LibItem;
-                if (it != null) it.Fav = favList.Files.Contains(it.FileName);
+                if (it != null) it.Fav = InPl(favList, it.Path);
             }
         UpdateNowFav();
     }
@@ -2463,7 +3142,7 @@ class UiHost
     {
         bool ok = curFile != null && !previewMode;
         btnNowFav.IsEnabled = ok;
-        bool fav = ok && favList.Files.Contains(Path.GetFileName(curFile));
+        bool fav = ok && InPl(favList, curFile);
         btnNowFav.Content = fav ? "\uEB52" : "\uEB51";
         if (fav) btnNowFav.Foreground = B("#FF5C8A");
         else btnNowFav.SetResourceReference(Control.ForegroundProperty, "SubText");
@@ -2474,8 +3153,7 @@ class UiHost
         int n = 0;
         foreach (string p in paths)
         {
-            string fn = Path.GetFileName(p);
-            if (!pl.Files.Contains(fn)) { pl.Files.Add(fn); n++; }
+            if (!InPl(pl, p)) { pl.Files.Add(p); n++; }
         }
         SaveLists();
         RefreshLists();
@@ -2500,9 +3178,8 @@ class UiHost
         double dsum = 0;
         long ssum = 0;
         int n = 0;
-        foreach (string f in activePl.Files)
+        foreach (string p in activePl.Files)
         {
-            string p = Path.Combine(musicDir, f);
             if (!File.Exists(p)) continue;
             LibItem it = MakeLib(p, true);
             lbListTracks.Items.Add(it);
@@ -2594,6 +3271,8 @@ class UiHost
         }
     }
 
+    // =====================================================================
+    // lejátszási sor
     List<string> Shuffled(List<string> src)
     {
         List<string> l = new List<string>(src);
@@ -2715,6 +3394,8 @@ class UiHost
             }
     }
 
+    // =====================================================================
+    // lejátszó
     void SetNow(string title, string artist, Brush cover)
     {
         tbNow.Text = title;
@@ -2901,6 +3582,8 @@ class UiHost
         }
     }
 
+    // =====================================================================
+    // tárhely
     static long DirSize(string d)
     {
         long s = 0;
@@ -2921,108 +3604,123 @@ class UiHost
     }
 
     void UpdateStorage()
-{
-    if (!win.Dispatcher.CheckAccess())
     {
-        win.Dispatcher.BeginInvoke(new Action(UpdateStorage));
-        return;
-    }
-    Task.Run(() =>
-    {
-        long music = DirSize(musicDir);
-        long thumbs = DirSize(thumbDir);
-        long cache = DirSize(cacheDir);
-        long yt = FileSize(ytdlp);
-        long exe = FileSize(exePath);
-        long data = DirSize(dataDir);
-        long other = Math.Max(0, data - thumbs - cache - yt);
-        long[] v = new long[] { music, thumbs, cache, yt, exe, other };
-        return v;
-    }).ContinueWith(t =>
-    {
-        if (t.IsFaulted) return;
-        long[] v = t.Result;
-        win.Dispatcher.BeginInvoke(new Action(() => RenderStorage(v)));
-    });
-}
-
-void RenderStorage(long[] v)
-{
-    long sum = 0;
-    foreach (long x in v) sum += x;
-    tbSideStore.Text = Bytes(sum);
-
-    spStore.Children.Clear();
-    TextBlock big = new TextBlock();
-    big.Text = Bytes(sum);
-    big.FontSize = 26;
-    big.FontWeight = FontWeights.SemiBold;
-    spStore.Children.Add(big);
-
-    TextBlock sub = new TextBlock();
-    sub.Text = "a program összes tárhelyhasználata (zenék, yt-dlp, adatok és maga az exe)";
-    sub.FontSize = 12;
-    sub.Margin = new Thickness(0, 0, 0, 12);
-    sub.SetResourceReference(TextBlock.ForegroundProperty, "SubText");
-    spStore.Children.Add(sub);
-
-    string[] names = { "Zenék", "Borítók", "Előnézetek (ideiglenes)", "yt-dlp", "Program (exe)", "Egyéb adatok" };
-    string[] cols = { dark ? AccDark[accent] : AccLight[accent], "#B07CFF", "#33D6C0", "#FFB65C", "#FF7AB6", "#8E94A6" };
-
-    Grid bar = new Grid();
-    bar.Height = 14;
-    bar.Margin = new Thickness(0, 0, 0, 12);
-    for (int i = 0; i < v.Length; i++)
-    {
-        ColumnDefinition cd = new ColumnDefinition();
-        cd.Width = new GridLength(Math.Max(v[i], 1), GridUnitType.Star);
-        bar.ColumnDefinitions.Add(cd);
-        Border seg = new Border();
-        seg.CornerRadius = new CornerRadius(5);
-        seg.Margin = new Thickness(0, 0, i < v.Length - 1 ? 2 : 0, 0);
-        seg.Background = B(cols[i]);
-        seg.ToolTip = names[i] + ": " + Bytes(v[i]);
-        Grid.SetColumn(seg, i);
-        bar.Children.Add(seg);
-    }
-    spStore.Children.Add(bar);
-
-    for (int i = 0; i < v.Length; i++)
-    {
-        Grid row = new Grid();
-        row.Margin = new Thickness(0, 3, 0, 3);
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Ellipse dot = new Ellipse();
-        dot.Width = 10; dot.Height = 10;
-        dot.Fill = B(cols[i]);
-        dot.VerticalAlignment = VerticalAlignment.Center;
-        row.Children.Add(dot);
-        TextBlock n = new TextBlock();
-        n.Text = names[i];
-        n.Margin = new Thickness(10, 0, 0, 0);
-        Grid.SetColumn(n, 1);
-        row.Children.Add(n);
-        TextBlock sz = new TextBlock();
-        sz.Text = Bytes(v[i]);
-        sz.FontWeight = FontWeights.SemiBold;
-        Grid.SetColumn(sz, 2);
-        row.Children.Add(sz);
-        spStore.Children.Add(row);
+        if (!win.Dispatcher.CheckAccess())
+        {
+            win.Dispatcher.BeginInvoke(new Action(UpdateStorage));
+            return;
+        }
+        bool pm = playerMode;
+        string[] lp = libPaths.ToArray();
+        Task.Run(() =>
+        {
+            long yt = FileSize(ytdlp);
+            long exe = FileSize(exePath);
+            long data = DirSize(dataDir);
+            if (pm)
+            {
+                long music = 0;
+                foreach (string f in lp) music += FileSize(f);
+                return new long[] { music, data, exe };
+            }
+            long m2 = DirSize(musicDir);
+            long thumbs = DirSize(thumbDir);
+            long cache = DirSize(cacheDir);
+            long other = Math.Max(0, data - thumbs - cache - yt);
+            return new long[] { m2, thumbs, cache, yt, exe, other };
+        }).ContinueWith(t =>
+        {
+            if (t.IsFaulted) return;
+            long[] v = t.Result;
+            win.Dispatcher.BeginInvoke(new Action(() => RenderStorage(v, pm)));
+        });
     }
 
-    try
+    void RenderStorage(long[] v, bool pm)
     {
-        string root = Path.GetPathRoot(baseDir);
-        DriveInfo di = new DriveInfo(root);
-        TextBlock fr = new TextBlock();
-        fr.Text = "Szabad hely a(z) " + root + " meghajtón: " + Bytes(di.AvailableFreeSpace);
-        fr.FontSize = 12;
-        fr.Margin = new Thickness(0, 10, 0, 0);
-        fr.SetResourceReference(TextBlock.ForegroundProperty, "SubText");
-        spStore.Children.Add(fr);
+        long sum = 0;
+        foreach (long x in v) sum += x;
+        tbSideStore.Text = pm ? Bytes(v[0]) : Bytes(sum);
+
+        spStore.Children.Clear();
+        TextBlock big = new TextBlock();
+        big.Text = Bytes(sum);
+        big.FontSize = 26;
+        big.FontWeight = FontWeights.SemiBold;
+        spStore.Children.Add(big);
+
+        TextBlock sub = new TextBlock();
+        sub.Text = pm
+            ? "a zenék a megadott mappákban, valamint a program adatai és az exe"
+            : "a program összes tárhelyhasználata (zenék, yt-dlp, adatok és maga az exe)";
+        sub.FontSize = 12;
+        sub.TextWrapping = TextWrapping.Wrap;
+        sub.Margin = new Thickness(0, 0, 0, 12);
+        sub.SetResourceReference(TextBlock.ForegroundProperty, "SubText");
+        spStore.Children.Add(sub);
+
+        string a0 = dark ? AccDark[accent] : AccLight[accent];
+        string[] names = pm
+            ? new string[] { "Zenék (a mappákban)", "Program adatai", "Program (exe)" }
+            : new string[] { "Zenék", "Borítók", "Előnézetek (ideiglenes)", "yt-dlp", "Program (exe)", "Egyéb adatok" };
+        string[] cols = pm
+            ? new string[] { a0, "#B07CFF", "#FF7AB6" }
+            : new string[] { a0, "#B07CFF", "#33D6C0", "#FFB65C", "#FF7AB6", "#8E94A6" };
+
+        Grid bar = new Grid();
+        bar.Height = 14;
+        bar.Margin = new Thickness(0, 0, 0, 12);
+        for (int i = 0; i < v.Length; i++)
+        {
+            ColumnDefinition cd = new ColumnDefinition();
+            cd.Width = new GridLength(Math.Max(v[i], 1), GridUnitType.Star);
+            bar.ColumnDefinitions.Add(cd);
+            Border seg = new Border();
+            seg.CornerRadius = new CornerRadius(5);
+            seg.Margin = new Thickness(0, 0, i < v.Length - 1 ? 2 : 0, 0);
+            seg.Background = B(cols[i]);
+            seg.ToolTip = names[i] + ": " + Bytes(v[i]);
+            Grid.SetColumn(seg, i);
+            bar.Children.Add(seg);
+        }
+        spStore.Children.Add(bar);
+
+        for (int i = 0; i < v.Length; i++)
+        {
+            Grid row = new Grid();
+            row.Margin = new Thickness(0, 3, 0, 3);
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Ellipse dot = new Ellipse();
+            dot.Width = 10; dot.Height = 10;
+            dot.Fill = B(cols[i]);
+            dot.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(dot);
+            TextBlock n = new TextBlock();
+            n.Text = names[i];
+            n.Margin = new Thickness(10, 0, 0, 0);
+            Grid.SetColumn(n, 1);
+            row.Children.Add(n);
+            TextBlock sz = new TextBlock();
+            sz.Text = Bytes(v[i]);
+            sz.FontWeight = FontWeights.SemiBold;
+            Grid.SetColumn(sz, 2);
+            row.Children.Add(sz);
+            spStore.Children.Add(row);
+        }
+
+        try
+        {
+            string root = Path.GetPathRoot(baseDir);
+            DriveInfo di = new DriveInfo(root);
+            TextBlock fr = new TextBlock();
+            fr.Text = "Szabad hely a(z) " + root + " meghajtón: " + Bytes(di.AvailableFreeSpace);
+            fr.FontSize = 12;
+            fr.Margin = new Thickness(0, 10, 0, 0);
+            fr.SetResourceReference(TextBlock.ForegroundProperty, "SubText");
+            spStore.Children.Add(fr);
+        }
+        catch { }
     }
-    catch { }
-}
 }
