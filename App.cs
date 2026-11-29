@@ -18,6 +18,7 @@ using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using Ellipse = System.Windows.Shapes.Ellipse;
 
@@ -63,6 +64,11 @@ class Notify : INotifyPropertyChanged
         PropertyChangedEventHandler h = PropertyChanged;
         if (h != null) h(this, new PropertyChangedEventArgs(n));
     }
+}
+
+class ScrollState
+{
+    public double Target, Cur;
 }
 
 class Song : Notify
@@ -499,6 +505,7 @@ class UiHost
       <Setter Property='BorderThickness' Value='0'/>
       <Setter Property='Foreground' Value='{DynamicResource Text}'/>
       <Setter Property='ScrollViewer.HorizontalScrollBarVisibility' Value='Disabled'/>
+      <Setter Property='VirtualizingPanel.ScrollUnit' Value='Pixel'/>
     </Style>
 
     <Style TargetType='ListBoxItem'>
@@ -901,6 +908,20 @@ class UiHost
 
               <Border Background='{DynamicResource Sub}' CornerRadius='20' Padding='20' Margin='0,0,0,12'>
                 <StackPanel>
+                  <TextBlock Text='Rendszer' FontSize='16' FontWeight='SemiBold' Margin='0,0,0,10'/>
+                  <TextBlock Text='Induljon el a program a Windows indulásakor' Foreground='{DynamicResource SubText}' Margin='0,0,0,4'/>
+                  <StackPanel Orientation='Horizontal'>
+                    <ToggleButton x:Name='btnStartup' Content='Kikapcsolva' Margin='0,4,8,4'/>
+                  </StackPanel>
+                  <TextBlock Text='Rendszerindításkor kicsinyítve (a tálcára) induljon' Foreground='{DynamicResource SubText}' Margin='0,12,0,4'/>
+                  <StackPanel Orientation='Horizontal'>
+                    <ToggleButton x:Name='btnStartMin' Content='Bekapcsolva' Margin='0,4,8,4'/>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Border Background='{DynamicResource Sub}' CornerRadius='20' Padding='20' Margin='0,0,0,12'>
+                <StackPanel>
                   <TextBlock Text='Tárhelyhasználat' FontSize='16' FontWeight='SemiBold' Margin='0,0,0,10'/>
                   <StackPanel x:Name='spStore'/>
                 </StackPanel>
@@ -931,7 +952,7 @@ class UiHost
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width='*'/>
           <ColumnDefinition Width='2*'/>
-          <ColumnDefinition Width='*'/>
+          <ColumnDefinition Width='Auto'/>
         </Grid.ColumnDefinitions>
         <Grid VerticalAlignment='Center' Margin='0,0,12,0'>
           <Grid.ColumnDefinitions>
@@ -973,7 +994,8 @@ class UiHost
           <Button x:Name='btnNowFav' Style='{StaticResource IconBtn}' Content='&#xEB51;' ToolTip='Kedvenc'/>
           <Button x:Name='btnSleep' Content='😴 ki' Padding='10,6' Margin='4,0' FontSize='12' ToolTip='Alvásidőzítő'/>
           <Button x:Name='btnMute' Style='{StaticResource IconBtn}' Content='&#xE767;' ToolTip='Némítás'/>
-          <Slider x:Name='sdVol' Width='96' Minimum='0' Maximum='1' Value='0.8' Margin='4,0,0,0' VerticalAlignment='Center'/>
+          <Slider x:Name='sdVol' Width='90' Minimum='0' Maximum='1' Value='0.8' Margin='4,0,0,0' VerticalAlignment='Center'/>
+          <TextBlock x:Name='tbVol' Text='80%' Width='42' TextAlignment='Right' VerticalAlignment='Center' FontSize='12' Foreground='{DynamicResource SubText}' Margin='6,0,0,0'/>
         </StackPanel>
       </Grid>
     </Border>
@@ -1157,6 +1179,12 @@ class UiHost
     static readonly string[] SortNames = { "Név", "Előadó", "Legújabb", "Méret" };
     static readonly int[] SleepOpts = { 0, 15, 30, 60, 90 };
     const string FavName = "Kedvencek";
+    const string NoPlay = "Nincs lejátszás";
+    const string AppTitle = "Youtube Music Downloader Player";
+    // A csúszka 100%-ához tartozó legnagyobb tényleges hangerő (0..1). Ha még mindig hangos, csökkentsd (pl. 0.5).
+    const double MaxGain = 0.7;
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string RunName = "YoutubeMusicDownloaderPlayer";
 
     Window win;
     IntPtr hwnd;
@@ -1172,6 +1200,7 @@ class UiHost
     Button btnClearCache, btnUpdYt, btnOpenFolder2;
     Button btnSetBack, btnSetNext, btnSetCancel, btnSetAddFolder;
     ToggleButton btnShuffle, btnDark, btnLight, btnFmtAudio, btnFmtCompat, btnResume;
+    ToggleButton btnStartup, btnStartMin;
     ToggleButton mdPlayer, mdDl, sBtnAudio, sBtnCompat, sBtnDark, sBtnLight;
     ToggleButton[] nav = new ToggleButton[5];
     Border[] acc = new Border[6];
@@ -1179,7 +1208,7 @@ class UiHost
     Border[] pg = new Border[5];
     StackPanel[] st = new StackPanel[6];
     Slider sdSeek, sdVol;
-    TextBlock tbNow, tbNowArtist, tbStatus, tbPos, tbDur, tbPaths, tbLibStats, tbLibEmpty;
+    TextBlock tbNow, tbNowArtist, tbStatus, tbPos, tbDur, tbPaths, tbLibStats, tbLibEmpty, tbVol;
     TextBlock tbListName, tbListStats, tbListEmpty, tbQueueStats, tbQueueEmpty, tbSelInfo;
     TextBlock tbSideStore, tbSideCount, tbSideDl, tbOvlTitle, tbSideTitle, tbSub;
     TextBlock tbSetModeWarn, tbSetFolderWarn, tbSetSummary, tbPlayTitle, tbModeInfo;
@@ -1188,11 +1217,22 @@ class UiHost
     StackPanel spEmpty, spHistory, spStore, spDots, spSetFolders, spFolders, pnlFormat;
     WrapPanel wpHist;
 
+    // tálca-előnézet gombok
+    ThumbButtonInfo thumbPrev, thumbPlay, thumbNext;
+    ImageSource imgPrev, imgNext, imgPlay, imgPause;
+
+    // smooth scroll
+    Dictionary<ScrollViewer, ScrollState> scr = new Dictionary<ScrollViewer, ScrollState>();
+    bool scrollHooked;
+    TimeSpan lastRender = TimeSpan.Zero;
+
     List<string> play = new List<string>();
     List<string> orig = new List<string>();
     int pos = -1;
     bool shuffle, previewMode, isPlaying, updating, seeking, dark = true, glass, compat, resume = true, muted, metaFilled;
     bool playerMode, setupDone, setupRedo, modeChosen;
+    bool startMin = true, startupOn, launchedAtStartup, resumePlay;
+    WindowState lastState = WindowState.Normal;
     int repeat = 0, accent = 0, sortMode = 0, page = 0, searchGen = 0, previewGen = 0, sleepIdx = 0, saveTick = 0, ovlMode = 0;
     double vol = 0.8, resumeSeek = 0;
     DateTime sleepAt = DateTime.MinValue;
@@ -1234,6 +1274,42 @@ class UiHost
         try { return Path.IsPathRooted(x) ? x : Path.Combine(musicDir, x); } catch { return x; }
     }
 
+    static DependencyObject ParentOf(DependencyObject d)
+    {
+        if (d == null) return null;
+        if (d is Visual) return VisualTreeHelper.GetParent(d);
+        FrameworkContentElement fce = d as FrameworkContentElement;
+        if (fce != null) return fce.Parent;
+        return null;
+    }
+
+    static bool OnButton(object src)
+    {
+        DependencyObject d = src as DependencyObject;
+        while (d != null)
+        {
+            if (d is ButtonBase) return true;
+            if (d is ListBoxItem) return false;
+            d = ParentOf(d);
+        }
+        return false;
+    }
+
+    static int ClickedIndex(ListBox lb, object src)
+    {
+        if (OnButton(src)) return -1;
+        DependencyObject d = src as DependencyObject;
+        ListBoxItem it = null;
+        while (d != null)
+        {
+            it = d as ListBoxItem;
+            if (it != null) break;
+            d = ParentOf(d);
+        }
+        if (it == null) return -1;
+        return lb.ItemContainerGenerator.IndexFromContainer(it);
+    }
+
     public Window Build()
     {
         baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -1250,6 +1326,9 @@ class UiHost
         durFile = Path.Combine(dataDir, "durs.txt");
         try { exePath = System.Reflection.Assembly.GetExecutingAssembly().Location; } catch { exePath = ""; }
         try { Directory.CreateDirectory(dataDir); } catch { }
+
+        launchedAtStartup = Environment.GetCommandLineArgs().Skip(1)
+            .Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase));
 
         win = (Window)XamlReader.Parse(Xaml);
 
@@ -1268,6 +1347,7 @@ class UiHost
         btnDark = G<ToggleButton>("btnDark"); btnLight = G<ToggleButton>("btnLight");
         btnFmtAudio = G<ToggleButton>("btnFmtAudio"); btnFmtCompat = G<ToggleButton>("btnFmtCompat");
         btnResume = G<ToggleButton>("btnResume");
+        btnStartup = G<ToggleButton>("btnStartup"); btnStartMin = G<ToggleButton>("btnStartMin");
         mdPlayer = G<ToggleButton>("mdPlayer"); mdDl = G<ToggleButton>("mdDl");
         sBtnAudio = G<ToggleButton>("sBtnAudio"); sBtnCompat = G<ToggleButton>("sBtnCompat");
         sBtnDark = G<ToggleButton>("sBtnDark"); sBtnLight = G<ToggleButton>("sBtnLight");
@@ -1279,6 +1359,7 @@ class UiHost
         sdSeek = G<Slider>("sdSeek"); sdVol = G<Slider>("sdVol");
         tbNow = G<TextBlock>("tbNow"); tbNowArtist = G<TextBlock>("tbNowArtist");
         tbStatus = G<TextBlock>("tbStatus"); tbPos = G<TextBlock>("tbPos"); tbDur = G<TextBlock>("tbDur");
+        tbVol = G<TextBlock>("tbVol");
         tbPaths = G<TextBlock>("tbPaths"); tbLibStats = G<TextBlock>("tbLibStats"); tbLibEmpty = G<TextBlock>("tbLibEmpty");
         tbListName = G<TextBlock>("tbListName"); tbListStats = G<TextBlock>("tbListStats"); tbListEmpty = G<TextBlock>("tbListEmpty");
         tbQueueStats = G<TextBlock>("tbQueueStats"); tbQueueEmpty = G<TextBlock>("tbQueueEmpty");
@@ -1298,11 +1379,16 @@ class UiHost
         lbResults.ItemTemplate = (DataTemplate)win.FindResource("TplSearch");
         lbLib.ItemTemplate = (DataTemplate)win.FindResource("TplLib");
 
+        SetIcon();
+        SetupThumbs();
+
         LoadSettings();
         LoadLists();
         LoadMeta();
         LoadHistory();
         LoadDurs();
+        startupOn = IsStartupOn();
+        if (startupOn) SetStartup(true); // az elérési út frissítése, ha az exe-t áthelyezték
         sdVol.Value = vol;
         ApplyVolume();
         btnShuffle.IsChecked = shuffle;
@@ -1311,6 +1397,10 @@ class UiHost
         UpdateSleepButton();
         btnSort.Content = "⇅  " + SortNames[sortMode];
         ApplyWindowBounds();
+        win.StateChanged += (s, e) => { if (win.WindowState != WindowState.Minimized) lastState = win.WindowState; };
+        if (launchedAtStartup && startMin && setupDone) win.WindowState = WindowState.Minimized;
+
+        win.PreviewMouseWheel += OnWheel;
 
         fsTimer = new DispatcherTimer();
         fsTimer.Interval = TimeSpan.FromMilliseconds(700);
@@ -1409,7 +1499,11 @@ class UiHost
         // --- keresés ---
         G<Button>("btnSearch").Click += (s, e) => DoSearch();
         tbQuery.KeyDown += (s, e) => { if (e.Key == Key.Enter) DoSearch(); };
-        lbResults.MouseDoubleClick += (s, e) => { DoPreview(lbResults.SelectedItem as Song); };
+        lbResults.MouseDoubleClick += (s, e) =>
+        {
+            int i = ClickedIndex(lbResults, e.OriginalSource);
+            if (i >= 0 && i < lbResults.Items.Count) DoPreview(lbResults.Items[i] as Song);
+        };
         lbResults.SelectionChanged += (s, e) =>
         {
             int n = lbResults.SelectedItems.Count;
@@ -1450,7 +1544,11 @@ class UiHost
             RefreshLibrary(false);
         };
         G<Button>("btnLibPlay").Click += (s, e) => LibPlay();
-        lbLib.MouseDoubleClick += (s, e) => { if (lbLib.SelectedIndex >= 0) PlayQueue(LibFiles(), lbLib.SelectedIndex); };
+        lbLib.MouseDoubleClick += (s, e) =>
+        {
+            int i = ClickedIndex(lbLib, e.OriginalSource);
+            if (i >= 0) PlayQueue(LibFiles(), i);
+        };
         G<Button>("btnLibNext").Click += (s, e) => PlayNext(SelPaths(lbLib));
         G<Button>("btnLibQueue").Click += (s, e) => AddToQueue(SelPaths(lbLib));
         G<Button>("btnLibAdd").Click += (s, e) =>
@@ -1490,7 +1588,11 @@ class UiHost
         };
         G<Button>("btnPlayList").Click += (s, e) => PlayActiveList(0, false);
         G<Button>("btnShufList").Click += (s, e) => PlayActiveList(0, true);
-        lbListTracks.MouseDoubleClick += (s, e) => { if (lbListTracks.SelectedIndex >= 0) PlayActiveList(lbListTracks.SelectedIndex, false); };
+        lbListTracks.MouseDoubleClick += (s, e) =>
+        {
+            int i = ClickedIndex(lbListTracks, e.OriginalSource);
+            if (i >= 0) PlayActiveList(i, false);
+        };
         HookRows(lbListTracks, (tag, o) =>
         {
             LibItem it = o as LibItem;
@@ -1506,7 +1608,11 @@ class UiHost
         });
 
         // --- sor ---
-        lbQueue.MouseDoubleClick += (s, e) => { if (lbQueue.SelectedIndex >= 0) PlayPos(lbQueue.SelectedIndex); };
+        lbQueue.MouseDoubleClick += (s, e) =>
+        {
+            int i = ClickedIndex(lbQueue, e.OriginalSource);
+            if (i >= 0) PlayPos(i);
+        };
         HookRows(lbQueue, (tag, o) =>
         {
             LibItem it = o as LibItem;
@@ -1533,6 +1639,13 @@ class UiHost
         btnFmtAudio.Click += (s, e) => { compat = false; UpdateToggles(); SaveSettings(); };
         btnFmtCompat.Click += (s, e) => { compat = true; UpdateToggles(); SaveSettings(); };
         btnResume.Click += (s, e) => { resume = !resume; UpdateToggles(); SaveSettings(); };
+        btnStartup.Click += (s, e) =>
+        {
+            bool want = !startupOn;
+            if (SetStartup(want)) startupOn = want;
+            UpdateToggles();
+        };
+        btnStartMin.Click += (s, e) => { startMin = !startMin; UpdateToggles(); SaveSettings(); };
         for (int i = 0; i < 6; i++)
         {
             int idx = i;
@@ -1577,6 +1690,12 @@ class UiHost
             if (vol > 0) muted = false;
             ApplyVolume();
         };
+        sdVol.MouseWheel += (s, e) =>
+        {
+            double nv = sdVol.Value + (e.Delta > 0 ? 0.05 : -0.05);
+            sdVol.Value = Math.Max(0, Math.Min(1, nv));
+            e.Handled = true;
+        };
 
         mp.MediaOpened += (s, e) =>
         {
@@ -1588,6 +1707,11 @@ class UiHost
                     RecordDur(curFile, mp.NaturalDuration.TimeSpan.TotalSeconds);
             }
             catch { }
+            if (resumePlay)
+            {
+                resumePlay = false;
+                try { mp.Play(); isPlaying = true; UpdatePlayButton(); } catch { }
+            }
         };
         mp.MediaEnded += (s, e) =>
         {
@@ -1597,6 +1721,7 @@ class UiHost
         mp.MediaFailed += (s, e) =>
         {
             resumeSeek = 0;
+            resumePlay = false;
             string m = (e.ErrorException != null) ? e.ErrorException.Message : "ismeretlen hiba";
             isPlaying = false;
             UpdatePlayButton();
@@ -1625,6 +1750,7 @@ class UiHost
         ApplyMode();
         RefreshHistory();
         UpdateRepeatButton();
+        UpdatePlayButton();
         win.Loaded += (s, e) =>
         {
             win.Dispatcher.BeginInvoke(new Action(() =>
@@ -1634,12 +1760,246 @@ class UiHost
                     RestoreSession();
                     RefreshQueue();
                     UpdateNowFav();
+                    SelectNow(true);
                 }
             }), DispatcherPriority.Background);
         };
         ShowPage(page);
         if (!setupDone) ShowSetup(false);
         return win;
+    }
+
+    // =====================================================================
+    // ikon
+    void SetIcon()
+    {
+        try
+        {
+            System.Reflection.Assembly asm = System.Reflection.Assembly.GetExecutingAssembly();
+            Stream s = null;
+            foreach (string n in asm.GetManifestResourceNames())
+            {
+                if (n.EndsWith("logo2.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    s = asm.GetManifestResourceStream(n);
+                    break;
+                }
+            }
+            if (s == null)
+            {
+                string f = Path.Combine(baseDir, "logo2.png");
+                if (File.Exists(f)) s = File.OpenRead(f);
+            }
+            if (s == null) return;
+            using (s)
+            {
+                BitmapImage b = new BitmapImage();
+                b.BeginInit();
+                b.StreamSource = s;
+                b.CacheOption = BitmapCacheOption.OnLoad;
+                b.DecodePixelWidth = 256;
+                b.EndInit();
+                b.Freeze();
+                win.Icon = b;
+            }
+        }
+        catch { }
+    }
+
+    // =====================================================================
+    // tálca-előnézet gombok
+    static bool SysLight()
+    {
+        try
+        {
+            object v = Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0);
+            return v is int && (int)v == 1;
+        }
+        catch { return false; }
+    }
+
+    static ImageSource GlyphImg(string glyph, Color c)
+    {
+        int sz = 32;
+        DrawingVisual dv = new DrawingVisual();
+        using (DrawingContext dc = dv.RenderOpen())
+        {
+            FormattedText ft = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                new Typeface("Segoe MDL2 Assets"), 20, new SolidColorBrush(c));
+            dc.DrawText(ft, new Point((sz - ft.Width) / 2, (sz - ft.Height) / 2));
+        }
+        RenderTargetBitmap rtb = new RenderTargetBitmap(sz, sz, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(dv);
+        rtb.Freeze();
+        return rtb;
+    }
+
+    void SetupThumbs()
+    {
+        try
+        {
+            Color c = SysLight() ? Color.FromRgb(30, 30, 30) : Colors.White;
+            imgPrev = GlyphImg("\uE892", c);
+            imgNext = GlyphImg("\uE893", c);
+            imgPlay = GlyphImg("\uE768", c);
+            imgPause = GlyphImg("\uE769", c);
+
+            TaskbarItemInfo tii = new TaskbarItemInfo();
+            thumbPrev = new ThumbButtonInfo();
+            thumbPrev.Description = "Előző";
+            thumbPrev.ImageSource = imgPrev;
+            thumbPrev.Click += (s, e) => Prev();
+            thumbPlay = new ThumbButtonInfo();
+            thumbPlay.Description = "Lejátszás";
+            thumbPlay.ImageSource = imgPlay;
+            thumbPlay.Click += (s, e) => TogglePlay();
+            thumbNext = new ThumbButtonInfo();
+            thumbNext.Description = "Következő";
+            thumbNext.ImageSource = imgNext;
+            thumbNext.Click += (s, e) => Next(false);
+            tii.ThumbButtonInfos.Add(thumbPrev);
+            tii.ThumbButtonInfos.Add(thumbPlay);
+            tii.ThumbButtonInfos.Add(thumbNext);
+            win.TaskbarItemInfo = tii;
+        }
+        catch { }
+    }
+
+    // =====================================================================
+    // indítás a rendszerrel
+    bool IsStartupOn()
+    {
+        try
+        {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey))
+            {
+                return k != null && k.GetValue(RunName) != null;
+            }
+        }
+        catch { return false; }
+    }
+
+    bool SetStartup(bool on)
+    {
+        try
+        {
+            Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, true);
+            if (k == null) k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
+            if (k == null) return false;
+            try
+            {
+                if (on) k.SetValue(RunName, "\"" + exePath + "\" --startup");
+                else k.DeleteValue(RunName, false);
+            }
+            finally { k.Close(); }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Az automatikus indítás beállítása nem sikerült: " + ex.Message);
+            return false;
+        }
+    }
+
+    // =====================================================================
+    // smooth scroll
+    static ScrollViewer FindScroller(DependencyObject d)
+    {
+        while (d != null)
+        {
+            ScrollViewer sv = d as ScrollViewer;
+            if (sv != null && sv.ScrollableHeight > 0 && sv.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled) return sv;
+            d = ParentOf(d);
+        }
+        return null;
+    }
+
+    void OnWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Handled || (Keyboard.Modifiers & ModifierKeys.Control) != 0) return;
+        ScrollViewer sv = FindScroller(e.OriginalSource as DependencyObject);
+        if (sv == null) return;
+        ScrollState s;
+        if (!scr.TryGetValue(sv, out s))
+        {
+            s = new ScrollState();
+            s.Cur = sv.VerticalOffset;
+            s.Target = s.Cur;
+            scr[sv] = s;
+        }
+        s.Target = Math.Max(0, Math.Min(sv.ScrollableHeight, s.Target - e.Delta * 0.9));
+        if (!scrollHooked)
+        {
+            lastRender = TimeSpan.Zero;
+            CompositionTarget.Rendering += OnRender;
+            scrollHooked = true;
+        }
+        e.Handled = true;
+    }
+
+    void OnRender(object sender, EventArgs ea)
+    {
+        RenderingEventArgs re = ea as RenderingEventArgs;
+        double dt = 0.016;
+        if (re != null)
+        {
+            if (re.RenderingTime == lastRender) return;
+            if (lastRender != TimeSpan.Zero) dt = (re.RenderingTime - lastRender).TotalSeconds;
+            lastRender = re.RenderingTime;
+        }
+        if (dt > 0.1) dt = 0.1;
+        if (dt <= 0) dt = 0.016;
+        double k = 1 - Math.Exp(-dt * 10);
+        foreach (ScrollViewer sv in scr.Keys.ToList())
+        {
+            ScrollState s = scr[sv];
+            if (!sv.IsVisible) { scr.Remove(sv); continue; }
+            s.Target = Math.Min(s.Target, sv.ScrollableHeight);
+            double diff = s.Target - s.Cur;
+            if (Math.Abs(diff) < 0.4)
+            {
+                s.Cur = s.Target;
+                sv.ScrollToVerticalOffset(s.Cur);
+                scr.Remove(sv);
+                continue;
+            }
+            s.Cur += diff * k;
+            sv.ScrollToVerticalOffset(s.Cur);
+        }
+        if (scr.Count == 0)
+        {
+            CompositionTarget.Rendering -= OnRender;
+            scrollHooked = false;
+        }
+    }
+
+    // =====================================================================
+    // kijelölés követi a lejátszást
+    void SelectNowIn(ListBox lb, bool scroll)
+    {
+        if (lb.SelectedItems.Count > 1) return;
+        LibItem target = null;
+        foreach (object o in lb.Items)
+        {
+            LibItem it = o as LibItem;
+            if (it != null && it.Now) { target = it; break; }
+        }
+        if (target == null) return;
+        if (!ReferenceEquals(lb.SelectedItem, target)) lb.SelectedItem = target;
+        if (scroll)
+        {
+            ListBox l2 = lb;
+            LibItem t2 = target;
+            win.Dispatcher.BeginInvoke(new Action(() => { try { l2.ScrollIntoView(t2); } catch { } }), DispatcherPriority.Background);
+        }
+    }
+
+    void SelectNow(bool scroll)
+    {
+        SelectNowIn(lbLib, scroll);
+        SelectNowIn(lbListTracks, scroll);
+        SelectNowIn(lbQueue, scroll);
     }
 
     // =====================================================================
@@ -2046,6 +2406,10 @@ class UiHost
         mdDl.IsChecked = modeChosen && !playerMode;
         btnResume.IsChecked = resume;
         btnResume.Content = resume ? "✅  Bekapcsolva" : "⛔  Kikapcsolva";
+        btnStartup.IsChecked = startupOn;
+        btnStartup.Content = startupOn ? "✅  Bekapcsolva" : "⛔  Kikapcsolva";
+        btnStartMin.IsChecked = startMin;
+        btnStartMin.Content = startMin ? "✅  Bekapcsolva" : "⛔  Kikapcsolva";
     }
 
     void ShowPage(int i)
@@ -2075,7 +2439,7 @@ class UiHost
             if (l < vl - w + 150 || l > vl + vw - 150 || t < vt - 10 || t > vt + vh - 150) return;
             win.WindowStartupLocation = WindowStartupLocation.Manual;
             win.Left = l; win.Top = t; win.Width = w; win.Height = h;
-            if (p[4] == "1") win.WindowState = WindowState.Maximized;
+            if (p[4] == "1") { win.WindowState = WindowState.Maximized; lastState = WindowState.Maximized; }
         }
         catch { }
     }
@@ -2193,7 +2557,15 @@ class UiHost
         Dictionary<string, string> kv = ReadKV(settingsFile);
         string v;
         if (kv.TryGetValue("theme", out v)) dark = v != "light";
-        if (kv.TryGetValue("volume", out v)) vol = Math.Max(0, Math.Min(1, D(v, 0.8)));
+        if (kv.TryGetValue("volume", out v))
+        {
+            vol = Math.Max(0, Math.Min(1, D(v, 0.8)));
+            if (!kv.ContainsKey("volv"))
+            {
+                // régi (lineáris) hangerő átszámítása az új görbére, hogy ugyanolyan hangos maradjon
+                vol = Math.Min(1, Math.Pow(vol / MaxGain, 1.0 / 3.0));
+            }
+        }
         if (kv.TryGetValue("compat", out v)) compat = v == "1";
         if (kv.TryGetValue("accent", out v)) { int a = I(v, 0); if (a >= 0 && a < 6) accent = a; }
         if (kv.TryGetValue("resume", out v)) resume = v != "0";
@@ -2204,6 +2576,7 @@ class UiHost
         if (kv.TryGetValue("win", out v)) winSetting = v;
         if (kv.TryGetValue("mode", out v)) playerMode = v == "player";
         if (kv.TryGetValue("folders", out v)) folders = v.Split('|').Where(x => x.Trim() != "").ToList();
+        if (kv.TryGetValue("startmin", out v)) startMin = v != "0";
         if (kv.TryGetValue("setup", out v)) setupDone = v == "1";
         else if (kv.Count > 0 || File.Exists(listsFile))
         {
@@ -2220,17 +2593,20 @@ class UiHost
         {
             Rect rb = win.WindowState == WindowState.Normal
                 ? new Rect(win.Left, win.Top, win.Width, win.Height) : win.RestoreBounds;
+            WindowState ws = win.WindowState == WindowState.Minimized ? lastState : win.WindowState;
             string w = string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4}",
-                rb.Left, rb.Top, rb.Width, rb.Height, win.WindowState == WindowState.Maximized ? 1 : 0);
+                rb.Left, rb.Top, rb.Width, rb.Height, ws == WindowState.Maximized ? 1 : 0);
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("setup=" + (setupDone ? "1" : "0"));
             sb.AppendLine("mode=" + (playerMode ? "player" : "dl"));
             sb.AppendLine("folders=" + string.Join("|", folders.ToArray()));
             sb.AppendLine("theme=" + (dark ? "dark" : "light"));
             sb.AppendLine("volume=" + vol.ToString(CultureInfo.InvariantCulture));
+            sb.AppendLine("volv=3");
             sb.AppendLine("compat=" + (compat ? "1" : "0"));
             sb.AppendLine("accent=" + accent);
             sb.AppendLine("resume=" + (resume ? "1" : "0"));
+            sb.AppendLine("startmin=" + (startMin ? "1" : "0"));
             sb.AppendLine("shuffle=" + (shuffle ? "1" : "0"));
             sb.AppendLine("repeat=" + repeat);
             sb.AppendLine("sort=" + sortMode);
@@ -2395,7 +2771,7 @@ class UiHost
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("cur=" + (curFile != null ? curFile : ""));
             sb.AppendLine("sec=" + mp.Position.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture));
-            sb.AppendLine("playing=" + (isPlaying ? "1" : "0"));
+            sb.AppendLine("playing=" + ((isPlaying || resumePlay) ? "1" : "0"));
             foreach (string f in play) sb.AppendLine("q=" + f);
             if (shuffle) foreach (string f in orig) sb.AppendLine("o=" + f);
             File.WriteAllText(sessionFile, sb.ToString(), Encoding.UTF8);
@@ -2448,6 +2824,7 @@ class UiHost
             curFile = f;
             previewMode = false;
             resumeSeek = sec;
+            resumePlay = false;
 
             try
             {
@@ -2460,23 +2837,9 @@ class UiHost
                 return;
             }
 
-            if (playing)
-            {
-                win.Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    try
-                    {
-                        if (mp.NaturalDuration.HasTimeSpan || mp.NaturalVideoWidth > 0)
-                        {
-                            mp.Play();
-                            isPlaying = true;
-                            UpdatePlayButton();
-                        }
-                    }
-                    catch { }
-                }), DispatcherPriority.Background);
-            }
-            else isPlaying = false;
+            // a lejátszás a MediaOpened eseményben indul el, amint a fájl betöltődött
+            resumePlay = playing;
+            isPlaying = false;
 
             LibItem it = MakeLib(f, true);
             SetNow(it.Title, it.Artist, it.Cover);
@@ -2719,6 +3082,7 @@ class UiHost
         previewMode = true;
         curFile = null;
         resumeSeek = 0;
+        resumePlay = false;
         SetNow(t.Title, t.Artist, t.Cover);
         mp.Open(new Uri(file));
         mp.Play();
@@ -2995,6 +3359,7 @@ class UiHost
         else tbLibEmpty.Text = "Nincs a szűrőnek megfelelő szám.";
         tbLibEmpty.Visibility = lbLib.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         tbSideCount.Text = total + " szám a könyvtárban";
+        SelectNowIn(lbLib, false);
     }
 
     List<string> LibFiles()
@@ -3082,8 +3447,8 @@ class UiHost
         {
             if (curFile != null && string.Equals(curFile, it.Path, StringComparison.OrdinalIgnoreCase))
             {
-                mp.Stop(); mp.Close(); isPlaying = false; curFile = null;
-                SetNow("Nincs lejátszás", "", null);
+                mp.Stop(); mp.Close(); isPlaying = false; curFile = null; resumePlay = false;
+                SetNow(NoPlay, "", null);
                 UpdatePlayButton();
             }
             try { File.Delete(it.Path); } catch (Exception ex) { SetStatus(ex.Message); }
@@ -3188,6 +3553,7 @@ class UiHost
         tbListName.Text = (activePl.Special ? "❤  " : "") + activePl.Name;
         tbListStats.Text = n + " szám" + (dsum > 0 ? " · " + Hm(dsum) : "") + " · " + Bytes(ssum);
         tbListEmpty.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SelectNowIn(lbListTracks, false);
     }
 
     void DeleteList()
@@ -3381,6 +3747,7 @@ class UiHost
         tbQueueStats.Text = play.Count + " szám a sorban" + (play.Count > 0 && pos >= 0 ? " · hátra van még " + left : "");
         tbQueueEmpty.Visibility = play.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         MarkNow();
+        SelectNowIn(lbQueue, false);
     }
 
     void MarkNow()
@@ -3401,6 +3768,9 @@ class UiHost
         tbNow.Text = title;
         tbNowArtist.Text = artist ?? "";
         bdCover.Background = cover;
+        // az ablak címe (és így a tálca-előnézet fejléce) a szám címe és előadója
+        if (string.IsNullOrEmpty(title) || title == NoPlay) win.Title = AppTitle;
+        else win.Title = string.IsNullOrEmpty(artist) ? title : title + " - " + artist;
     }
 
     void PlayPos(int p)
@@ -3412,6 +3782,7 @@ class UiHost
         previewMode = false;
         curFile = f;
         resumeSeek = 0;
+        resumePlay = false;
         mp.Open(new Uri(f));
         mp.Play();
         isPlaying = true;
@@ -3421,6 +3792,7 @@ class UiHost
         UpdatePlayButton();
         UpdateNowFav();
         MarkNow();
+        SelectNow(true);
         SaveSession();
     }
 
@@ -3459,6 +3831,7 @@ class UiHost
 
     void TogglePlay()
     {
+        resumePlay = false;
         if (isPlaying)
         {
             mp.Pause();
@@ -3490,7 +3863,15 @@ class UiHost
         SaveSession();
     }
 
-    void UpdatePlayButton() { btnPlay.Content = isPlaying ? "\uE769" : "\uE768"; }
+    void UpdatePlayButton()
+    {
+        btnPlay.Content = isPlaying ? "\uE769" : "\uE768";
+        if (thumbPlay != null)
+        {
+            thumbPlay.ImageSource = isPlaying ? imgPause : imgPlay;
+            thumbPlay.Description = isPlaying ? "Szünet" : "Lejátszás";
+        }
+    }
 
     void UpdateRepeatButton()
     {
@@ -3500,10 +3881,18 @@ class UiHost
         btnRepeat.ToolTip = repeat == 0 ? "Ismétlés: ki" : (repeat == 1 ? "Ismétlés: összes" : "Ismétlés: egy szám");
     }
 
+    // A csúszka 0..1 értékéből köbös görbével, a MaxGain-nel skálázva lesz a tényleges hangerő.
+    static double Gain(double v)
+    {
+        if (v <= 0.001) return 0;
+        return MaxGain * Math.Pow(v, 3);
+    }
+
     void ApplyVolume()
     {
-        mp.Volume = muted ? 0 : vol;
+        mp.Volume = muted ? 0 : Gain(vol);
         btnMute.Content = (muted || vol <= 0.001) ? "\uE74F" : "\uE767";
+        tbVol.Text = (int)Math.Round(vol * 100) + "%";
     }
 
     void UpdateSleepButton()
